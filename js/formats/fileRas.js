@@ -15,227 +15,141 @@
  limitations under the License.
  */
 
-function parseRas(reader)
-{
-	var results = new ResultNode("RAS structure");
-	try {
-		var stream = new DataStream(reader);
+const RAS_TYPE_NAMES = { 0: "Old", 1: "Standard", 2: "Run-length encoded", 3: "RGB order", 4: "TIFF", 5: "IFF", 0xFFFF: "Experimental" };
+const RAS_MAP_NAMES = [ "None", "RGB", "Raw" ];
 
-        if (stream.readUIntBe() != 0x59A66A95) {
-            throw "This is not a valid RAS file.";
+function parseRas(reader) {
+    const results = new ResultNode("Sun Raster structure");
+    try {
+        const width = reader.uintBeAt(4), height = reader.uintBeAt(8);
+        const type = reader.uintBeAt(20), mapType = reader.uintBeAt(24);
+        let bits = reader.uintBeAt(12), mapLength = reader.uintBeAt(28);
+        results.add("Width", width);
+        results.add("Height", height);
+        results.add("Bits per pixel", bits);
+        results.add("Size of image data", reader.uintBeAt(16) + " bytes");
+        results.add("Type", describeEnum(type, RAS_TYPE_NAMES));
+        results.add("Color map", describeEnum(mapType, RAS_MAP_NAMES) + (mapLength > 0 ? ", " + mapLength + " bytes" : ""));
+        if (width === 0 || height === 0 || width > 0x7FFF || height > 0x7FFF) {
+            throw new Error("This image has invalid dimensions.");
         }
 
-        var i, dx, dy, b, val, bytePtr, tempByte, scanline;
-        var imgWidth = stream.readUIntBe();
-        var imgHeight = stream.readUIntBe();
-        var imgBpp = stream.readUIntBe();
-        var dataLength = stream.readUIntBe();
-        var rasType = stream.readUIntBe();
-        var mapType = stream.readUIntBe();
-        var mapLength = stream.readUIntBe();
-
-        if ((imgWidth < 1) || (imgHeight < 1) || (imgWidth > 32767) || (imgHeight > 32767) || (mapLength > 32767)) {
-            throw "This RAS file appears to have invalid dimensions.";
+        // Some old files have a depth of zero, and an undeclared color map.
+        const getRowSize = () => Math.ceil(width * bits / 16) * 2;
+        let hasMap = mapType === 1;
+        if (bits === 0) {
+            bits = 8;
+            if (mapLength === 0 && reader.length() >= 32 + 768 + getRowSize() * height) {
+                mapLength = 768;
+                hasMap = true;
+            }
+        }
+        if (![ 1, 4, 8, 16, 24, 32 ].includes(bits)) {
+            throw new Error("Unsupported number of bits per pixel: " + bits);
         }
 
-        if ((imgBpp != 32) && (imgBpp != 24) && (imgBpp != 8) && (imgBpp != 4) && (imgBpp != 1)) {
-            throw "Only 1, 4, 8, 24, and 32 bit images are supported.";
+        let palette = null;
+        const colorCount = Math.floor(mapLength / 3);
+        if (hasMap && colorCount > 0) {
+            const map = reader.bytesAt(32, mapLength);
+            palette = (index) => index < colorCount ? (map[index] << 16) | (map[colorCount + index] << 8) | map[colorCount * 2 + index] : 0;
         }
 
-        var rleReader = new rasRleReader(stream, rasType == 2);
-
-        var colorPalette = [];
-        if (mapType > 0)
-        {
-            colorPalette = stream.readBytes(mapLength)
+        // Rows are supposed to be padded to a multiple of 16 bits, but not all programs do so.
+        const input = reader.bytesAt(32 + mapLength);
+        let rowSize = getRowSize();
+        const unpaddedRowSize = Math.ceil(width * bits / 8);
+        const data = new Uint8Array(rowSize * height);
+        let count = Math.min(input.length, data.length);
+        if (type === 2) {
+            count = rasDecompress(input, data);
+        } else {
+            data.set(input.subarray(0, count));
+        }
+        if (count < data.length) {
+            if (count >= unpaddedRowSize * height) {
+                rowSize = unpaddedRowSize;
+            } else {
+                reader.addWarning("The image data is truncated.");
+            }
         }
 
-        results.add("Width", imgWidth);
-        results.add("Height", imgHeight);
-        results.add("Bits per pixel", imgBpp);
-
-        var bmpDataId = reader.createImageData(imgWidth, imgHeight);
-        var bmpData = bmpDataId.data;
-
-        try {
-            if (imgBpp == 1)
-            {
-                dx = 0;
-                dy = 0;
-                bytePtr = 0;
-                while (dy < imgHeight)
-                {
-                    b = rleReader.readByte();
-                    if (b == -1) { break; }
-                    for (i = 7; i >= 0; i--)
-                    {
-                        if ((b & (1 << i)) != 0) val = 0; else val = 255;
-                        bmpData[bytePtr++] = val;
-                        bmpData[bytePtr++] = val;
-                        bmpData[bytePtr++] = val;
-                        bmpData[bytePtr++] = 0xFF;
-                        dx++;
-                        if (dx == imgWidth)
-                        {
-                            dx = 0; dy++;
-                            break;
-                        }
+        const image = new ImageData(width, height);
+        const pixels = image.data;
+        const setColor = (p, color) => {
+            pixels[p] = color >> 16;
+            pixels[p + 1] = (color >> 8) & 0xFF;
+            pixels[p + 2] = color & 0xFF;
+        };
+        const [ red, blue ] = type === 3 ? [ 0, 2 ] : [ 2, 0 ];
+        const colorOffset = bits === 32 ? rasFindColorOffset(data) : 0;
+        for (let y = 0, p = 0; y < height; y++) {
+            const row = y * rowSize;
+            for (let x = 0; x < width; x++, p += 4) {
+                pixels[p + 3] = 255;
+                if (bits === 16) {
+                    // This isn't part of the original format. Unlike the header, it's little-endian.
+                    const value = data[row + x * 2] | (data[row + x * 2 + 1] << 8);
+                    const r = value >> 11, g = (value >> 5) & 0x3F, b = value & 0x1F;
+                    setColor(p, (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8) | (b << 3) | (b >> 2));
+                } else if (bits > 16) {
+                    const source = row + x * bits / 8 + colorOffset;
+                    const index = data[source] | (data[source + 1] << 8) | (data[source + 2] << 16);
+                    if (palette) {
+                        // Here the map isn't a palette, but has a curve for each component.
+                        setColor(p, (palette(data[source + red]) & 0xFF0000) | (palette(data[source + 1]) & 0xFF00) | (palette(data[source + blue]) & 0xFF));
+                    } else {
+                        setColor(p, red === 2 ? index : (data[source] << 16) | (data[source + 1] << 8) | data[source + 2]);
+                    }
+                } else {
+                    const shift = 8 - bits - (x * bits & 7);
+                    const index = (data[row + (x * bits >> 3)] >> shift) & ((1 << bits) - 1);
+                    if (palette) {
+                        setColor(p, palette(index));
+                    } else {
+                        // Without a palette, a 1 is black in black and white images.
+                        setColor(p, (bits === 1 ? 1 - index : index / ((1 << bits) - 1)) * 255 * 0x010101);
                     }
                 }
             }
-            else if (imgBpp == 4)
-            {
-                bytePtr = 0;
-                scanline = [];
-                for (dy = 0; dy < imgHeight; dy++)
-                {
-                    for (i = 0; i < imgWidth; i++)
-                    {
-                        tempByte = rleReader.readByte();
-                        scanline[i++] = ((tempByte >> 4) & 0xF);
-                        scanline[i] = (tempByte & 0xF);
-                    }
-                    if (imgWidth % 2 == 1) {
-                        rleReader.readByte();
-                    }
-                    if ((mapType > 0) && (mapLength == 48))
-                    {
-                        for (dx = 0; dx < imgWidth; dx++)
-                        {
-                            bmpData[bytePtr++] = colorPalette[scanline[dx]];
-                            bmpData[bytePtr++] = colorPalette[scanline[dx] + 16];
-                            bmpData[bytePtr++] = colorPalette[scanline[dx] + 32];
-                            bmpData[bytePtr++] = 0xFF;
-                        }
-                    }
-                    else
-                    {
-                        for (dx = 0; dx < imgWidth; dx++)
-                        {
-                            bmpData[bytePtr++] = scanline[dx];
-                            bmpData[bytePtr++] = scanline[dx];
-                            bmpData[bytePtr++] = scanline[dx];
-                            bmpData[bytePtr++] = 0xFF;
-                        }
-                    }
-                }
-            }
-            else if (imgBpp == 8)
-            {
-                bytePtr = 0;
-                scanline = [];
-                for (dy = 0; dy < imgHeight; dy++)
-                {
-                    for (i = 0; i < imgWidth; i++) {
-                        scanline[i] = rleReader.readByte();
-                    }
-                    if (imgWidth % 2 == 1) {
-                        rleReader.readByte();
-                    }
-                    if ((mapType > 0) && (mapLength == 768))
-                    {
-                        for (dx = 0; dx < imgWidth; dx++)
-                        {
-                            bmpData[bytePtr++] = colorPalette[scanline[dx]];
-                            bmpData[bytePtr++] = colorPalette[scanline[dx] + 256];
-                            bmpData[bytePtr++] = colorPalette[scanline[dx] + 512];
-                            bmpData[bytePtr++] = 0xFF;
-                        }
-                    }
-                    else
-                    {
-                        for (dx = 0; dx < imgWidth; dx++)
-                        {
-                            bmpData[bytePtr++] = scanline[dx];
-                            bmpData[bytePtr++] = scanline[dx];
-                            bmpData[bytePtr++] = scanline[dx];
-                            bmpData[bytePtr++] = 0xFF;
-                        }
-                    }
-                }
-            }
-            else if (imgBpp == 24)
-            {
-                bytePtr = 0;
-                scanline = [];
-                for (dy = 0; dy < imgHeight; dy++)
-                {
-                    for (i = 0; i < imgWidth * 3; i++) {
-                        scanline[i] = rleReader.readByte();
-                    }
-                    if ((imgWidth * 3) % 2 == 1) {
-                        stream.readByte();
-                    }
-                    for (dx = 0; dx < imgWidth; dx++)
-                    {
-                        bmpData[bytePtr++] = scanline[dx * 3 + 2];
-                        bmpData[bytePtr++] = scanline[dx * 3 + 1];
-                        bmpData[bytePtr++] = scanline[dx * 3];
-                        bmpData[bytePtr++] = 0xFF;
-                    }
-                }
-            }
-            else if (imgBpp == 32)
-            {
-                bytePtr = 0;
-                scanline = [];
-                for (dy = 0; dy < imgHeight; dy++)
-                {
-                    for (i = 0; i < imgWidth * 4; i++) {
-                        scanline[i] = rleReader.readByte();
-                    }
-                    for (dx = 0; dx < imgWidth; dx++)
-                    {
-                        bmpData[bytePtr++] = scanline[dx * 4 + 2];
-                        bmpData[bytePtr++] = scanline[dx * 4 + 1];
-                        bmpData[bytePtr++] = scanline[dx * 4];
-                        bmpData[bytePtr++] = 0xFF; //scanline[dx * 4 + 3];
-                    }
-                }
-            }
-        } catch(e) {
-            // give a partial image, in case of error or eof
         }
-
-        reader.setContent({ type: "bitmap", imageData: bmpDataId });
-
-    } catch(e) {
-		reader.addWarning("Error while reading RAS: " + e);
-	}
-	return results;
+        reader.setContent({ type: "bitmap", imageData: image });
+    } catch (e) {
+        reader.addWarning("Error while reading RAS: " + e);
+    }
+    return results;
 }
 
-var rasRleReader = function(stream, isRle) {
-    this.stream = stream;
-    this.currentByte = 0;
-    this.runLength = 0;
-    this.runIndex = 0;
-    this.isRle = isRle;
-
-    this.readByte = function () {
-        if (!this.isRle) {
-            return this.stream.readByte();
+// Returns the number of bytes that were decompressed.
+function rasDecompress(input, output) {
+    let position = 0, end = 0;
+    while (end < output.length && position < input.length) {
+        const value = input[position++];
+        if (value !== 0x80) {
+            output[end++] = value;
+            continue;
         }
-        if (this.runLength > 0) {
-            this.runIndex++;
-            if (this.runIndex == (this.runLength - 1)) {
-                this.runLength = 0;
-            }
+        const count = input[position++];
+        if (!count) {
+            output[end++] = 0x80;
+            continue;
         }
-        else {
-            this.currentByte = stream.readByte();
-            if (this.currentByte == 0x80) {
-                this.currentByte = stream.readByte();
-                if (this.currentByte == 0) {
-                    this.currentByte = 0x80;
-                }
-                else {
-                    this.runLength = this.currentByte + 1;
-                    this.runIndex = 0;
-                    this.currentByte = stream.readByte();
-                }
-            }
-        }
-        return this.currentByte;
+        const runEnd = Math.min(end + count + 1, output.length);
+        output.fill(input[position++], end, runEnd);
+        end = runEnd;
     }
-};
+    return end;
+}
+
+// 32-bit pixels normally start with the unused byte, but some programs put it last.
+function rasFindColorOffset(data) {
+    const isUnused = (offset) => {
+        for (let i = offset; i < data.length; i += 4) {
+            if (data[i] !== 0) {
+                return false;
+            }
+        }
+        return true;
+    };
+    return isUnused(3) && !isUnused(0) ? 0 : 1;
+}

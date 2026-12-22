@@ -15,224 +15,108 @@
  limitations under the License.
  */
 
-function parseSgi(reader)
-{
-	var results = new ResultNode("SGI structure");
-	try {
-		var stream = new DataStream(reader);
+const SGI_COLOR_MAP_NAMES = [ "Normal", "Dithered (3 bits red, 3 bits green, 2 bits blue)", "Indexed", "Color map only" ];
 
-        var imgWidth;
-        var imgHeight;
-        var x, y, i, j, k, b;
-
-        if (stream.readUShortBe() != 0x1DA) {
-            throw "This is not a valid SGI file.";
+function parseSgi(reader) {
+    const results = new ResultNode("SGI structure");
+    try {
+        const isEncoded = reader.byteAt(2) === 1, sampleSize = reader.byteAt(3), dimensions = reader.ushortBeAt(4);
+        const width = reader.ushortBeAt(6);
+        const height = dimensions >= 2 ? reader.ushortBeAt(8) : 1;
+        const channels = dimensions >= 3 ? reader.ushortBeAt(10) : 1;
+        const colorMap = reader.uintBeAt(104);
+        results.add("Compression", isEncoded ? "Run-length encoding" : "None");
+        results.add("Bits per sample", sampleSize * 8);
+        results.add("Dimensions", dimensions);
+        results.add("Width", width);
+        results.add("Height", height);
+        results.add("Channels", channels);
+        results.add("Minimum value", reader.uintBeAt(12));
+        results.add("Maximum value", reader.uintBeAt(16));
+        const name = decodeText(reader.bytesAt(24, 80)).replace(/\0[^]*/, "").trim();
+        if (name) {
+            results.add("Image name", name);
+        }
+        results.add("Color map", describeEnum(colorMap, SGI_COLOR_MAP_NAMES));
+        if (width === 0 || height === 0 || channels === 0) {
+            throw new Error("This image has invalid dimensions.");
         }
 
-        var compressionType = stream.readByte();
-        var bytesPerComponent = stream.readByte();
-        var dimension = stream.readUShortBe();
-
-        if (compressionType > 1) {
-            throw  "Unsupported compression type.";
-        }
-        if (bytesPerComponent != 1) {
-            throw "Unsupported bytes per component.";
-        }
-        if (dimension != 1 && dimension != 2 && dimension != 3) {
-            throw "Unsupported dimension.";
-        }
-
-        imgWidth = stream.readUShortBe();
-        imgHeight = stream.readUShortBe();
-        var zSize = stream.readUShortBe();
-        var pixMin = stream.readUIntBe();
-        var pixMax = stream.readUIntBe();
-
-        if ((imgWidth < 1) || (imgHeight < 1) || (imgWidth > 32767) || (imgHeight > 32767)) {
-            throw "This SGI file appears to have invalid dimensions.";
-        }
-
-        stream.skip(4);
-
-        var imgName = stream.readAsciiString(80).replace("\0", "").trim();
-        var colorMapFormat = stream.readUIntBe();
-
-        stream.skip(404);
-
-        var offsets = [];
-        if (compressionType == 1)
-        {
-            var offsetTableLen = imgHeight * zSize;
-            for (i=0; i<offsetTableLen; i++) {
-                offsets[i] = stream.readUIntBe();
-            }
-            if (offsets.length > 0) {
-                stream.seek(offsets[0], 0);
-            }
-        }
-
-        results.add("Width", imgWidth);
-        results.add("Height", imgHeight);
-        results.add("Image name", imgName);
-        results.add("Compression type", compressionType);
-        results.add("Bit planes", zSize);
-
-        var bmpDataId = reader.createImageData(imgWidth, imgHeight);
-        var bmpData = bmpDataId.data;
-
-        try {
-
-            if (compressionType == 1)
-            {
-                if (zSize == 1)
-                {
-                    x = 0;
-                    for (y = imgHeight - 1; y >= 0; y--)
-                    {
-                        x = 0;
-                        while (!stream.eof())
-                        {
-                            i = stream.readByte();
-                            j = i & 0x7F;
-                            if (j == 0) {
-                                break;
-                            }
-
-                            if ((i & 0x80) != 0)
-                            {
-                                for (k = 0; k < j; k++)
-                                {
-                                    b = stream.readByte();
-                                    bmpData[4 * (y * imgWidth + x)] = b;
-                                    bmpData[4 * (y * imgWidth + x) + 1] = b;
-                                    bmpData[4 * (y * imgWidth + x) + 2] = b;
-                                    bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                                    x++;
-                                }
-                            }
-                            else
-                            {
-                                b = stream.readByte();
-                                for (k = 0; k < j; k++)
-                                {
-                                    bmpData[4 * (y * imgWidth + x)] = b;
-                                    bmpData[4 * (y * imgWidth + x) + 1] = b;
-                                    bmpData[4 * (y * imgWidth + x) + 2] = b;
-                                    bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                                    x++;
-                                }
-                            }
-                        }
+        // Rows are stored from bottom to top, with all rows of one channel after another.
+        const usedChannels = Math.min(channels, 4);
+        const image = new ImageData(width, height);
+        const pixels = image.data;
+        pixels.fill(255);
+        const input = reader.bytesAt(0);
+        const row = new Uint8Array(width);
+        const isGray = channels < 3;
+        let isTruncated = false;
+        for (let channel = 0; channel < usedChannels; channel++) {
+            for (let y = 0; y < height; y++) {
+                const index = channel * height + y;
+                row.fill(0);
+                let count;
+                if (isEncoded) {
+                    const entry = 512 + index * 4;
+                    const start = entry + 4 <= input.length ? reader.uintBeAt(entry) : input.length;
+                    count = sgiDecompressRow(input, start, row, sampleSize);
+                } else {
+                    const start = 512 + index * width * sampleSize;
+                    count = Math.min(width, Math.max(0, Math.floor((input.length - start) / sampleSize)));
+                    // Only the more significant byte of 16-bit samples is used.
+                    for (let x = 0; x < count; x++) {
+                        row[x] = input[start + x * sampleSize];
                     }
                 }
-                else if (zSize == 3 || zSize == 4)
-                {
-                    var lineCount = 0;
-                    var scanline = [];
-                    for (i = 0; i < zSize; i++) {
-                        scanline[i] = [];
-                    }
+                isTruncated = isTruncated || count < width;
 
-                    var scanPtr, scanLineIndex;
-
-                    for (y = imgHeight - 1; y >= 0; y--)
-                    {
-                        for (scanLineIndex = 0; scanLineIndex < 3; scanLineIndex++)
-                        {
-                            scanPtr = 0;
-                            stream.seek(offsets[lineCount + scanLineIndex * imgHeight], 0);
-                            while (!stream.eof())
-                            {
-                                i = stream.readByte();
-                                j = i & 0x7F;
-                                if (j == 0) {
-                                    break;
-                                }
-                                if ((i & 0x80) != 0)
-                                {
-                                    for (k = 0; k < j; k++) {
-                                        scanline[scanLineIndex][scanPtr++] = stream.readByte();
-                                    }
-                                }
-                                else
-                                {
-                                    b = stream.readByte();
-                                    for (k = 0; k < j; k++) {
-                                        scanline[scanLineIndex][scanPtr++] = b;
-                                    }
-                                }
-                            }
-                        }
-
-                        for (x = 0; x < imgWidth; x++)
-                        {
-                            bmpData[4 * (y * imgWidth + x)] = scanline[0][x];
-                            bmpData[4 * (y * imgWidth + x) + 1] = scanline[1][x];
-                            bmpData[4 * (y * imgWidth + x) + 2] = scanline[2][x];
-                            bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                        }
-
-                        lineCount++;
+                for (let x = 0, p = (height - 1 - y) * width * 4; x < width; x++, p += 4) {
+                    if (isGray && channel === 0) {
+                        pixels[p] = pixels[p + 1] = pixels[p + 2] = row[x];
+                    } else {
+                        pixels[p + (isGray ? 3 : channel)] = row[x];
                     }
                 }
-
             }
-            else
-            {
-                if (zSize == 1)
-                {
-                    for (y = imgHeight - 1; y >= 0; y--)
-                    {
-                        for (x = 0; x < imgWidth; x++)
-                        {
-                            i = stream.readByte();
-                            bmpData[4 * (y * imgWidth + x)] = i;
-                            bmpData[4 * (y * imgWidth + x) + 1] = i;
-                            bmpData[4 * (y * imgWidth + x) + 2] = i;
-                            bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                        }
-                    }
-                }
-                else if (zSize == 3)
-                {
-                    for (y = imgHeight - 1; y >= 0; y--)
-                    {
-                        for (x = 0; x < imgWidth; x++)
-                        {
-                            i = stream.readByte();
-                            bmpData[4 * (y * imgWidth + x)] = i;
-                        }
-                    }
-                    for (y = imgHeight - 1; y >= 0; y--)
-                    {
-                        for (x = 0; x < imgWidth; x++)
-                        {
-                            i = stream.readByte();
-                            bmpData[4 * (y * imgWidth + x) + 1] = i;
-                        }
-                    }
-                    for (y = imgHeight - 1; y >= 0; y--)
-                    {
-                        for (x = 0; x < imgWidth; x++)
-                        {
-                            i = stream.readByte();
-                            bmpData[4 * (y * imgWidth + x) + 2] = i;
-                            bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                        }
-                    }
-                }
-
-            }
-
-        } catch(e) {
-            // give a partial image, in case of error or eof
         }
+        if (colorMap === 1 && channels === 1) {
+            for (let p = 0; p < pixels.length; p += 4) {
+                const value = pixels[p];
+                pixels[p] = (value & 7) * 255 / 7;
+                pixels[p + 1] = ((value >> 3) & 7) * 255 / 7;
+                pixels[p + 2] = (value >> 6) * 255 / 3;
+            }
+        }
+        if (isTruncated) {
+            reader.addWarning("The image data is truncated.");
+        }
+        reader.setContent({ type: "bitmap", imageData: image });
+    } catch (e) {
+        reader.addWarning("Error while reading SGI: " + e);
+    }
+    return results;
+}
 
-        reader.setContent({ type: "bitmap", imageData: bmpDataId });
-
-    } catch(e) {
-		reader.addWarning("Error while reading SGI: " + e);
-	}
-	return results;
+// Decompresses a row into 8-bit samples, and returns how many there were.
+function sgiDecompressRow(input, position, row, sampleSize) {
+    let end = 0;
+    while (end < row.length && position + sampleSize <= input.length) {
+        const packet = input[position + sampleSize - 1];
+        const count = Math.min(packet & 0x7F, row.length - end);
+        position += sampleSize;
+        if ((packet & 0x7F) === 0) {
+            break;
+        }
+        if (packet & 0x80) {
+            for (let i = 0; i < count; i++) {
+                row[end + i] = input[position + i * sampleSize];
+            }
+            position += count * sampleSize;
+        } else {
+            row.fill(input[position], end, end + count);
+            position += sampleSize;
+        }
+        end += count;
+    }
+    return end;
 }

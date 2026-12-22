@@ -18,13 +18,22 @@ There is nothing to build or install, and there are no dependencies. Open `index
 
 ## Current support
 
-The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, OLE, RAR, TIFF (in most browsers), and ZIP. For PSD, RAF, and some TIFF files, the content is the preview image that is embedded in the file.
+The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, OLE, RAR, and ZIP. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras.
+
+Images are decoded by the browser if it supports the format, and by our own code otherwise. These features aren't supported yet:
+
+- JPEG: arithmetic coding, and hierarchical images.
+- TIFF: Zstandard, WebP, and other rare types of compression.
+- PSD: layer effects and adjustment layers, which matter only if the file was saved without a merged image.
+- DICOM: images that are compressed as MPEG video.
 
 ## How it's organized
 
 - `js/fileformats.js` contains the list of formats, and detects the format of a file.
 - `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data.
-- `js/formats/` contains the modules that parse each format. They are loaded only when needed.
+- `js/formatting.js` contains functions that turn values into text, such as dates, durations, and flags.
+- `js/codecs/` contains decoders that are used by several formats: Deflate, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion.
+- `js/formats/` contains the modules that parse each format. They are loaded only when needed. Of these, `metadata.js` describes the kinds of metadata that many formats have in common (XMP, ICC profiles, and IPTC), and parses embedded images. `tiff.js` does the same for Exif.
 - `js/viewers/` contains the viewers that display content of a certain type, such as images or text.
 - `js/app/` contains the application itself: menus, tabs, and settings.
 
@@ -36,15 +45,15 @@ These are classic scripts rather than ES modules, because browsers don't load mo
 
     ```js
     function parseXyz(reader) {
-        var results = new ResultNode("XYZ structure");
+        const results = new ResultNode("XYZ structure");
         try {
-            var stream = new DataStream(reader, 4);
-            var width = stream.readUShortLe();
-            var height = stream.readUShortLe();
+            const stream = new DataStream(reader, 4);
+            const width = stream.readUShortLe();
+            const height = stream.readUShortLe();
             results.add("Width", width);
             results.add("Height", height);
 
-            var image = reader.createImageData(width, height);
+            const image = new ImageData(width, height);
             // ...decode the pixels into image.data...
             reader.setContent({ type: "bitmap", imageData: image });
         } catch (e) {
@@ -62,7 +71,7 @@ These are classic scripts rather than ES modules, because browsers don't load mo
         description: "XYZ Paint image.",
         extensions: [ "xyz" ],
         wikiTitle: "XYZ (file format)",
-        scripts: [ "fileXyz.js" ],
+        scripts: [ "formats/fileXyz.js" ],
         detect: function(reader) { return reader.matches(0, "XYZ1"); },
         parse: function(reader) { return parseXyz(reader); }
     }),
@@ -73,10 +82,11 @@ The parse function returns a tree of `ResultNode` objects, which are key-value p
 It can also call these methods of the reader:
 
 - `setContent(content)` provides something to display. The types are:
-    - `{ type: "bitmap", imageData }` for decoded pixels.
+    - `{ type: "bitmap", imageData }` for decoded pixels. For several pages or frames, use `{ type: "bitmap", pageCount, getPage, pageLabel }`, where `getPage(index)` returns the pixels of a page.
     - `{ type: "image", blob }` for an image that the browser can decode, including SVG. A format that is converted to vector graphics can use this.
     - `{ type: "text", text }` for plain text.
     - `{ type: "audio", blob }` and `{ type: "video", blob }` for media that the browser can play.
+- `setFallbackContent(callback)` provides a function that returns the content, to call only if the browser can't display the file by itself.
 - `setEmbeddedPreview(blob)` provides an image that was found inside the file, to display if there's nothing better.
 - `addWarning(message)` tells the user about a problem.
 

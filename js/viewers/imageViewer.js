@@ -18,9 +18,14 @@
 const ZOOM_LEVELS = [ 0.02, 0.05, 0.1, 0.17, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32 ];
 
 /*
- Displays an image that can be zoomed and panned. Accepts two types of content:
+ Displays an image that can be zoomed and panned. Accepts these types of content:
+
  { type: "bitmap", imageData: ImageData }
- { type: "image", blob: Blob }    in a format that the browser can decode
+ { type: "bitmap", pageCount, getPage, pageLabel }
+     For files with several images. The function returns the ImageData for an index, and is
+     called when the page is first shown. The label is what to call it, such as "Frame".
+ { type: "image", blob: Blob }
+     For formats that the browser can decode.
  */
 class ImageViewer {
 
@@ -30,6 +35,8 @@ class ImageViewer {
         this.scale = 1;
         this.fitting = true;
         this.isVector = false;
+        this.pageCount = 1;
+        this.pageIndex = 0;
 
         this.element = document.createElement("div");
         this.element.className = "image-viewer";
@@ -62,11 +69,14 @@ class ImageViewer {
     async load(content) {
         if (content.type === "bitmap") {
             this.image = document.createElement("canvas");
-            this.image.width = content.imageData.width;
-            this.image.height = content.imageData.height;
-            this.image.getContext("2d").putImageData(content.imageData, 0, 0);
-            this.width = this.image.width;
-            this.height = this.image.height;
+            if (content.getPage) {
+                this.content = content;
+                this.pageCount = content.pageCount;
+            }
+            this.drawBitmap(content.getPage ? content.getPage(0) : content.imageData);
+            if (this.pageCount > 1) {
+                this.createToolbar(content.pageLabel || "Page");
+            }
         } else {
             const image = new Image();
             image.draggable = false;
@@ -87,6 +97,58 @@ class ImageViewer {
         this.element.append(this.image);
         this.resizeObserver.observe(this.element);
         this.zoomToFit();
+    }
+
+    drawBitmap(imageData) {
+        this.width = this.image.width = imageData.width;
+        this.height = this.image.height = imageData.height;
+        this.image.getContext("2d").putImageData(imageData, 0, 0);
+    }
+
+    createToolbar(label) {
+        this.toolbar = document.createElement("div");
+        this.toolbar.className = "pager";
+        this.pagerText = document.createElement("span");
+        this.pagerText.setAttribute("aria-live", "polite");
+        this.pagerButtons = [ [ -1, "‹", "Previous" ], [ 1, "›", "Next" ] ].map(([ step, symbol, name ]) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = symbol;
+            button.title = name + " " + label.toLowerCase();
+            button.setAttribute("aria-label", button.title);
+            button.addEventListener("click", () => this.showPage(this.pageIndex + step));
+            return button;
+        });
+        this.toolbar.append(this.pagerButtons[0], this.pagerText, this.pagerButtons[1]);
+        this.pageLabel = label;
+        this.updateToolbar();
+    }
+
+    updateToolbar() {
+        this.pagerText.textContent = this.pageLabel + " " + (this.pageIndex + 1) + " of " + this.pageCount + (this.pageError ? " can't be displayed" : "");
+        this.pagerText.title = this.pageError || "";
+        this.pagerButtons[0].disabled = this.pageIndex === 0;
+        this.pagerButtons[1].disabled = this.pageIndex === this.pageCount - 1;
+    }
+
+    showPage(index) {
+        if (index < 0 || index >= this.pageCount) {
+            return;
+        }
+        this.pageIndex = index;
+        this.pageError = null;
+        try {
+            this.drawBitmap(this.content.getPage(index));
+        } catch (e) {
+            this.pageError = String(e);
+            this.drawBitmap(new ImageData(this.width, this.height));
+        }
+        if (this.fitting) {
+            this.zoomToFit();
+        } else {
+            this.applyScale(this.scale);
+        }
+        this.updateToolbar();
     }
 
     initPanning() {

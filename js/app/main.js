@@ -30,6 +30,8 @@
     const hasDocument = () => workspace.active !== null;
     const activeImage = () => workspace.active && workspace.active.activeImage;
     const hasImage = () => !!activeImage();
+    const hasPages = () => hasImage() && activeImage().pageCount > 1;
+    const showPage = (step) => activeImage().showPage(activeImage().pageIndex + step);
 
     // Most shortcuts avoid Ctrl, since browsers reserve or already use those combinations.
     // The key is compared to event.code if it's more than one character long.
@@ -57,6 +59,9 @@
         zoomActual: { label: "Actual Size", keys: { key: "1" }, enabled: hasImage, run: () => activeImage().zoomToActualSize() },
         zoomFit: { label: "Fit to Window", keys: { key: "0" }, enabled: hasImage, run: () => activeImage().zoomToFit() },
 
+        // These keys also scroll, so leave them alone when there's nothing else to do.
+        nextPage: { label: "Next Page", keys: { key: "PageDown", name: "Page Down" }, isOptional: true, enabled: hasPages, run: () => showPage(1) },
+        previousPage: { label: "Previous Page", keys: { key: "PageUp", name: "Page Up" }, isOptional: true, enabled: hasPages, run: () => showPage(-1) },
         smoothing: settingCommand("smoothing", "Smooth Enlarged Images"),
         wordWrap: settingCommand("wordwrap", "Word Wrap"),
         statusBar: settingCommand("statusbar", "Status Bar"),
@@ -91,6 +96,7 @@
         { label: "View", items: () => [
             c.viewContent, c.viewStructure, c.viewHex, MENU_SEPARATOR,
             c.zoomIn, c.zoomOut, c.zoomActual, c.zoomFit, MENU_SEPARATOR,
+            c.nextPage, c.previousPage, MENU_SEPARATOR,
             c.smoothing, c.wordWrap, c.statusBar, MENU_SEPARATOR,
             c.themeAuto, c.themeLight, c.themeDark, MENU_SEPARATOR,
             c.fullScreen
@@ -232,6 +238,9 @@
         for (const id in commands) {
             const command = commands[id];
             if (command.keys && matchesKeys(event, command.keys)) {
+                if (command.isOptional && !command.enabled()) {
+                    return;
+                }
                 event.preventDefault();
                 if (!command.enabled || command.enabled()) {
                     menuBar.close();

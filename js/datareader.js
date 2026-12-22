@@ -20,6 +20,7 @@ var DataReader = function(dView) {
 
     // What the format module produced, besides the structure tree that it returns.
     this.content = null;
+    this.fallbackContent = null;
     this.embeddedPreview = null;
     this.warnings = [];
 
@@ -37,7 +38,7 @@ var DataReader = function(dView) {
 
     // Reports a problem to the user.
     this.addWarning = function(message) {
-        message = message.toString().replace(/RangeError: Offset is outside.*/, "Unexpected end of data.");
+        message = message.toString().replace(/RangeError: (Offset is outside|Out of bounds|out of bounds|argument).*/, "Unexpected end of data.");
         if (this.warnings.indexOf(message) < 0) {
             this.warnings.push(message);
         }
@@ -47,11 +48,32 @@ var DataReader = function(dView) {
         return new ImageData(bmpWidth, bmpHeight);
     };
 
+    // Offers something to display if the browser turns out not to support a format that
+    // it's supposed to. The function is called only in that case, and returns the content.
+    this.setFallbackContent = function(getContent) {
+        this.fallbackContent = getContent;
+    };
+
+    // Returns part of the file, clamped to the bounds of the file. This is a view of the
+    // file's data and not a copy, so don't modify it.
+    this.bytesAt = function(offset, length) {
+        var start = Math.max(0, Math.min(offset, this.length()));
+        var size = Math.max(0, Math.min(length === undefined ? Infinity : length, this.length() - start));
+        return new Uint8Array(this.dataView.buffer, this.dataView.byteOffset + start, size);
+    };
+
     // Returns part of the file as a Blob, clamped to the bounds of the file.
     this.blobAt = function(offset, length, mimeType) {
-        var start = Math.min(offset, this.length());
-        var size = Math.max(0, Math.min(length, this.length() - start));
-        return new Blob([ new Uint8Array(this.dataView.buffer, this.dataView.byteOffset + start, size) ], { type: mimeType || "" });
+        return new Blob([ this.bytesAt(offset, length) ], { type: mimeType || "" });
+    };
+
+    // Returns a reader for a file that is embedded in this one, in which offsets start from
+    // zero. Its warnings are passed on, but not its content.
+    this.subReader = function(offset, length) {
+        var bytes = this.bytesAt(offset, length);
+        var result = new DataReader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+        result.addWarning = this.addWarning.bind(this);
+        return result;
     };
 
     // Checks for a signature, given as an ASCII string or an array of bytes.
@@ -125,13 +147,37 @@ var DataReader = function(dView) {
         return this.dataView.getFloat64(offset, false);
     };
 
+    // The 64-bit functions are exact up to 2^53, which is more than any file size or offset.
+    this.ulongLeAt = function(offset) {
+        return this.uintLeAt(offset + 4) * 0x100000000 + this.uintLeAt(offset);
+    };
+
+    this.ulongBeAt = function(offset) {
+        return this.uintBeAt(offset) * 0x100000000 + this.uintBeAt(offset + 4);
+    };
+
+    this.longLeAt = function(offset) {
+        return this.intLeAt(offset + 4) * 0x100000000 + this.uintLeAt(offset);
+    };
+
+    this.longBeAt = function(offset) {
+        return this.intBeAt(offset) * 0x100000000 + this.uintBeAt(offset + 4);
+    };
+
+    // One character per byte, so this also works for searching in binary data.
     this.getAsciiStringAt = function(offset, length) {
         var result = "";
         for (var i = 0; i < length; i++) {
             result += String.fromCharCode(this.byteAt(offset + i));
         }
         return result;
-    }
+    };
+
+    // Decodes text up to the first null character, if any. The encoding is a name that
+    // TextDecoder accepts. The range is clamped to the bounds of the file.
+    this.getStringAt = function(offset, length, encoding) {
+        return decodeString(this.bytesAt(offset, length), encoding);
+    };
 
 };
 
@@ -159,16 +205,11 @@ var DataStream = function(dReader, initialOffset) {
         }
     };
 
+    // The offset is relative to the initial position (whence = 0), the current position (1),
+    // or the end of the file (2).
     this.seek = function(offset, whence) {
-        if (whence == 0) {
-            this.reset();
-            this.skip(offset);
-        } else if (whence == 1) {
-            this.skip(offset);
-        } else if (whence == 2) {
-            this.reset();
-            this.skip(this.length() + offset);
-        }
+        var origin = whence == 1 ? this.position : whence == 2 ? this.length() : this.initialOffset;
+        this.position = Math.max(0, origin + offset);
     };
 
     this.readByte = function() {
@@ -225,19 +266,27 @@ var DataStream = function(dReader, initialOffset) {
         return r;
     };
 
+    this.readULongLe = function() {
+        var r = this.reader.ulongLeAt(this.position);
+        this.position += 8;
+        return r;
+    };
+
+    this.readULongBe = function() {
+        var r = this.reader.ulongBeAt(this.position);
+        this.position += 8;
+        return r;
+    };
+
     this.readLongLe = function() {
-        var r = this.reader.intLeAt(this.position);
-        this.position += 4;
-        r = (this.reader.intLeAt(this.position) << 32) + r;
-        this.position += 4;
+        var r = this.reader.longLeAt(this.position);
+        this.position += 8;
         return r;
     };
 
     this.readLongBe = function() {
-        var r = this.reader.intBeAt(this.position);
-        this.position += 4;
-        r = (r << 32) + this.reader.intBeAt(this.position);
-        this.position += 4;
+        var r = this.reader.longBeAt(this.position);
+        this.position += 8;
         return r;
     };
 
@@ -281,73 +330,25 @@ var DataStream = function(dReader, initialOffset) {
         return result;
     };
 
-    this.readUtf16BeString = function(length, hasHeader) {
-        var result = "";
-        if (length <= 2) {
-            return result;
-        }
-        var chars;
-        if (hasHeader !== undefined && hasHeader == true) {
-            this.skip(2);
-            chars = (length - 2) / 2;
-        } else {
-            chars = length / 2;
-        }
-        for (var i = 0; i < chars; i++) {
-            result += String.fromCharCode(this.readUShortBe());
-        }
+    // Decodes a string that takes up the given number of bytes, stopping at a null character.
+    this.readString = function(length, encoding) {
+        var result = this.reader.getStringAt(this.position, length, encoding);
+        this.position += length;
         return result;
     };
-
-    this.readUtf16LeString = function(length, hasHeader) {
-        var result = "";
-        if (length <= 2) {
-            return result;
-        }
-        var chars;
-        if (hasHeader !== undefined && hasHeader == true) {
-            this.skip(2);
-            chars = (length - 2) / 2;
-        } else {
-            chars = length / 2;
-        }
-        for (var i = 0; i < chars; i++) {
-            result += String.fromCharCode(this.readUShortLe());
-        }
-        return result;
-    }
 };
 
-function uintToBytesBe(value) {
-    var bytes = [];
-    bytes.push((value >> 24) & 0xFF);
-    bytes.push((value >> 16) & 0xFF);
-    bytes.push((value >> 8) & 0xFF);
-    bytes.push(value & 0xFF);
-    return bytes;
-}
+const stringDecoders = {};
 
-function uintToBytesLe(value) {
-    var bytes = [];
-    bytes.push(value & 0xFF);
-    bytes.push((value >> 8) & 0xFF);
-    bytes.push((value >> 16) & 0xFF);
-    bytes.push((value >> 24) & 0xFF);
-    return bytes;
-}
-
-function uintToShortsBe(value) {
-    var shorts = [];
-    shorts.push((value >> 16) & 0xFFFF);
-    shorts.push(value & 0xFFFF);
-    return shorts;
-}
-
-function uintToShortsLe(value) {
-    var shorts = [];
-    shorts.push(value & 0xFFFF);
-    shorts.push((value >> 16) & 0xFFFF);
-    return shorts;
+// Decodes text up to the first null character, if any. Without an encoding, it's Windows-1252.
+function decodeString(bytes, encoding) {
+    encoding = encoding || "windows-1252";
+    if (!stringDecoders[encoding]) {
+        stringDecoders[encoding] = new TextDecoder(encoding);
+    }
+    var result = stringDecoders[encoding].decode(bytes);
+    var end = result.indexOf("\0");
+    return end >= 0 ? result.substring(0, end) : result;
 }
 
 function wikipediaUrl(title) {
@@ -358,4 +359,3 @@ function wikiLinkifyString(str) {
     var title = str.replace(/\0/g, "").trim();
     return new ResultLink(title, title.length > 0 ? wikipediaUrl(title) : "");
 }
-

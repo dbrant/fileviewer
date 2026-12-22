@@ -15,271 +15,315 @@
  limitations under the License.
  */
 
-function parseZip(reader)
-{
-	var results = new ResultNode("ZIP structure");
-	try {
-		var stream = new DataStream(reader);
+const ZIP_METHODS = {
+    0: "Stored", 1: "Shrunk", 2: "Reduced, factor 1", 3: "Reduced, factor 2", 4: "Reduced, factor 3", 5: "Reduced, factor 4", 6: "Imploded", 8: "Deflate",
+    9: "Deflate64", 10: "PKWARE DCL implode", 12: "bzip2", 14: "LZMA", 16: "IBM z/OS CMPSC", 18: "IBM Terse", 19: "IBM LZ77", 20: "Zstandard (old)",
+    93: "Zstandard", 94: "MP3", 95: "XZ", 96: "JPEG", 97: "WavPack", 98: "PPMd", 99: "AES encryption"
+};
 
-        var contentResults = new ResultNode("ZIP contents");
-        var fileList = [];
-        var mimeType = "";
+const ZIP_SYSTEMS = {
+    0: "MS-DOS", 1: "Amiga", 2: "OpenVMS", 3: "Unix", 4: "VM/CMS", 5: "Atari ST", 6: "OS/2", 7: "Macintosh", 8: "Z-System", 9: "CP/M", 10: "Windows NTFS",
+    11: "MVS", 12: "VSE", 13: "Acorn RISC OS", 14: "VFAT", 15: "Alternate MVS", 16: "BeOS", 17: "Tandem", 18: "OS/400", 19: "macOS"
+};
 
-        try {
-            var zipInfo = zipReadContents(stream, contentResults, fileList);
-            if (zipInfo.mimeType !== undefined) {
-                mimeType = zipInfo.mimeType;
-            }
-        } catch (e) {
-            reader.addWarning("Error while reading ZIP contents: " + e);
+// The upper half of code page 437, which is used for names that aren't in UTF-8
+const ZIP_CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0";
+
+// Many formats are really ZIP files. They can be recognized by the names of the files inside.
+const ZIP_FILE_TYPES = [
+    { type: "Microsoft Word document", extension: "DOCX", files: [ "word/document.xml" ] },
+    { type: "Microsoft PowerPoint presentation", extension: "PPTX", files: [ "ppt/presentation.xml" ] },
+    { type: "Microsoft Excel spreadsheet", extension: "XLSX", files: [ "xl/workbook.xml" ] },
+    { type: "Microsoft Excel binary spreadsheet", extension: "XLSB", files: [ "xl/workbook.bin" ] },
+    { type: "Microsoft Visio drawing", extension: "VSDX", files: [ "visio/document.xml" ] },
+    { type: "Microsoft XPS document", extension: "XPS", files: [ "FixedDocSeq.fdseq" ] },
+    { type: "Microsoft XPS document", extension: "XPS", files: [ "FixedDocumentSequence.fdseq" ] },
+    { type: "Windows application package", extension: "APPX", files: [ "AppxManifest.xml" ] },
+    { type: "NuGet package", extension: "NUPKG", files: [ /^[^/]+\.nuspec$/ ] },
+    { type: "Android application package", extension: "APK", files: [ "AndroidManifest.xml", "resources.arsc" ] },
+    { type: "Android application package", extension: "APK", files: [ "AndroidManifest.xml", "classes.dex" ] },
+    { type: "Android application bundle", extension: "AAB", files: [ "base/manifest/AndroidManifest.xml" ] },
+    { type: "Android library", extension: "AAR", files: [ "AndroidManifest.xml", "classes.jar" ] },
+    { type: "iOS application", extension: "IPA", files: [ /^Payload\/[^/]+\.app\// ] },
+    { type: "Exported Samsung S-Note file", extension: "SNB", files: [ "snote/snote.xml" ] },
+    { type: "CorelDRAW image", extension: "CDR", files: [ "content/riffData.cdr" ] },
+    { type: "CorelDRAW image", extension: "CDR", files: [ "content/root.dat" ] },
+    { type: "Serif DrawPlus document", extension: "DPP", files: [ "Root.xml", "summary.xml", "preview.png" ] },
+    { type: "Serif PagePlus document", extension: "PPP", files: [ "Root.xml", "summary.xml", "preview.jpg" ] },
+    { type: "Google Earth location data", extension: "KMZ", files: [ /^[^/]+\.kml$/ ] },
+    { type: "Sketch document", extension: "SKETCH", files: [ "document.json", "meta.json" ] },
+    { type: "3D Manufacturing Format model", extension: "3MF", files: [ "3D/3dmodel.model" ] },
+    { type: "Java web application", extension: "WAR", files: [ "WEB-INF/web.xml" ] },
+    { type: "Java archive", extension: "JAR", files: [ "META-INF/MANIFEST.MF" ] },
+    { type: "OpenDocument text", extension: "ODT", mimeType: "opendocument.text" },
+    { type: "OpenDocument spreadsheet", extension: "ODS", mimeType: "opendocument.spreadsheet" },
+    { type: "OpenDocument presentation", extension: "ODP", mimeType: "opendocument.presentation" },
+    { type: "OpenDocument drawing", extension: "ODG", mimeType: "opendocument.graphics" },
+    { type: "OpenDocument formula", extension: "ODF", mimeType: "opendocument.formula" },
+    { type: "Electronic publication (e-book)", extension: "EPUB", mimeType: "application/epub" },
+    { type: "OpenRaster image", extension: "ORA", mimeType: "image/openraster" },
+    { type: "Krita image", extension: "KRA", mimeType: "application/x-krita" }
+];
+
+// Where some formats keep a picture of the document
+const ZIP_PREVIEW_NAMES = /^(docProps\/thumbnail\.(jpe?g|png)|Thumbnails\/thumbnail\.png|preview\.(png|jpe?g)|previews\/(preview|page1|thumbnail)\.(png|bmp|jpe?g)|QuickLook\/Thumbnail\.(png|jpe?g)|mergedimage\.png|Metadata\/thumbnail\.png)$/i;
+
+const ZIP_MAX_PREVIEW_SIZE = 1 << 26;
+
+function parseZip(reader) {
+    const results = new ResultNode("ZIP structure");
+    try {
+        const zip = new ZipArchive(reader);
+        zip.read();
+        const { files } = zip;
+        const mimeEntry = files.find((file) => file.name === "mimetype" && file.size < 256);
+        const mimeType = mimeEntry ? decodeString(zip.extract(mimeEntry) || new Uint8Array(0)).trim() : "";
+        const names = files.map((file) => file.name);
+        const hasFile = (pattern) => names.some((name) => typeof pattern === "string" ? name === pattern : pattern.test(name));
+        const type = ZIP_FILE_TYPES.find((item) => item.files ? item.files.every(hasFile) : mimeType.includes(item.mimeType));
+        results.add("File type", type ? type.type : "Standard ZIP file");
+        results.add("File extension", type ? type.extension : "ZIP");
+        if (mimeType) {
+            results.add("MIME type", mimeType);
         }
-
-        var fileExt = "ZIP";
-        var fileType = "Standard ZIP file";
-
-        if (fileList.indexOf("word/document.xml") >= 0) {
-            fileExt = "DOCX";
-            fileType = "Microsoft Word (2010 and above) document";
-        } else if (fileList.indexOf("ppt/presentation.xml") >= 0) {
-            fileExt = "PPTX";
-            fileType = "Microsoft PowerPoint (2010 and above) presentation";
-        } else if (fileList.indexOf("xl/workbook.xml") >= 0) {
-            fileExt = "XLSX";
-            fileType = "Microsoft Excel (2010 and above) spreadsheet";
-        } else if (fileList.indexOf("FixedDocSeq.fdseq") >= 0) {
-            fileExt = "XPS";
-            fileType = "Microsoft XPS document";
-        } else if (fileList.indexOf("AndroidManifest.xml") >= 0) {
-            fileExt = "APK";
-            fileType = "Android application package";
-        } else if (fileList.indexOf("snote/snote.xml") >= 0) {
-            fileExt = "SNB";
-            fileType = "Exported Samsung S-Note file";
-        } else if (fileList.indexOf("content/riffData.cdr") >= 0) {
-            fileExt = "CDR";
-            fileType = "CorelDraw image";
-        } else if (fileList.indexOf("Root.xml") >= 0 && fileList.indexOf("summary.xml") >= 0) {
-            if (fileList.indexOf("preview.png") >= 0) {
-                fileExt = "DPP";
-                fileType = "Serif DrawPlus document";
-            } else if (fileList.indexOf("preview.jpg") >= 0) {
-                fileExt = "PPP";
-                fileType = "Serif PagePlus document";
-            }
-        } else if (fileList.indexOf("doc.kml") >= 0) {
-            fileExt = "KMZ";
-            fileType = "Google Earth location data";
-        } else if (mimeType.indexOf("opendocument.text") >= 0) {
-            fileExt = "ODT";
-            fileType = "OpenDocument text file";
-        } else if (mimeType.indexOf("opendocument.spreadsheet") >= 0) {
-            fileExt = "ODS";
-            fileType = "OpenDocument spreadsheet";
-        } else if (mimeType.indexOf("opendocument.presentation") >= 0) {
-            fileExt = "ODP";
-            fileType = "OpenDocument presentation";
-        } else if (mimeType.indexOf("opendocument.graphics") >= 0) {
-            fileExt = "ODG";
-            fileType = "OpenDocument graphics file";
-        } else if (mimeType.indexOf("application/epub") >= 0) {
-            fileExt = "EPUB";
-            fileType = "Electronic publication or e-book";
+        if (zip.comment) {
+            results.add("Comment", zip.comment);
         }
+        zip.notes.forEach(([ name, value ]) => results.add(name, value));
 
-        results.add("File type", fileType);
-        results.add("File extension", fileExt);
-        results.addResult(contentResults);
+        const total = files.reduce((sum, file) => sum + file.size, 0);
+        const node = results.add("Files", files.length + ", " + total + " bytes when unpacked");
+        addLimited(node, files.length, (i) => zipDescribeFile(node, files[i]), 10000);
 
-    } catch(e) {
-		reader.addWarning("Error while reading ZIP: " + e);
-	}
-	return results;
+        const preview = files.find((file) => ZIP_PREVIEW_NAMES.test(file.name) && file.size < ZIP_MAX_PREVIEW_SIZE);
+        const data = preview ? zip.extract(preview) : null;
+        if (data) {
+            const image = new DataReader(new DataView(data.buffer, data.byteOffset, data.byteLength));
+            const blob = addEmbeddedImage(results, "Preview image", image, 0, data.length);
+            if (blob) {
+                reader.setEmbeddedPreview(blob);
+            }
+        }
+    } catch (e) {
+        reader.addWarning("Error while reading ZIP: " + e);
+    }
+    return results;
 }
 
-function zipReadContents(stream, results, fileList) {
-    var zipInfo = {};
-    var chunkType;
-    var fileName;
-    var versionNeeded, flags, compressionMethod;
-    var lastModTime, lastModDate, crc32;
-    var compressedSize, uncompressedSize, fileNameLength;
-    var extraFieldLength;
-    var node;
+function zipDescribeFile(parent, file) {
+    const isDirectory = file.name.endsWith("/");
+    const node = parent.add(file.name, isDirectory ? "Directory" : file.size + " bytes");
+    if (!isDirectory) {
+        node.add("Compressed size", file.compressedSize + " bytes");
+        node.add("Compression", describeEnum(file.method, ZIP_METHODS));
+        node.add("CRC-32", toHex(file.crc, 8));
+    }
+    node.add("Modified", file.modified);
+    if (file.system !== undefined) {
+        node.add("Created on", describeEnum(file.system, ZIP_SYSTEMS));
+    }
+    node.add("Version needed", formatNumber(file.versionNeeded / 10, 1));
+    if (file.flags & 1) {
+        node.add("Encrypted", "Yes");
+    }
+    if (file.mode) {
+        node.add("Permissions", (file.mode & 0xFFF).toString(8).padStart(4, "0"));
+    }
+    if (file.comment) {
+        node.add("Comment", file.comment);
+    }
+    node.add("Offset", file.offset);
+}
 
-    while (!stream.eof()) {
-        //read chunk type...
-        if (stream.readAsciiString(2) != "PK") {
-            break;
+function zipDecodeText(bytes, isUtf8) {
+    return isUtf8 ? new TextDecoder("utf-8").decode(bytes) : Array.from(bytes, (b) => b < 0x80 ? String.fromCharCode(b) : ZIP_CP437[b - 0x80]).join("");
+}
+
+class ZipArchive {
+
+    constructor(reader) {
+        this.reader = reader;
+        this.files = [];
+        this.comment = "";
+        this.notes = [];
+        // Amount of data in front of the archive, such as the program of a self-extracting file
+        this.baseOffset = 0;
+    }
+
+    read() {
+        const end = this.findEnd();
+        if (end >= 0) {
+            try {
+                this.readDirectory(end);
+            } catch (e) {
+                this.reader.addWarning("The ZIP directory is damaged: " + e);
+            }
+        } else {
+            this.reader.addWarning("The file has no directory, so it's probably truncated.");
         }
-        chunkType = stream.readUShortLe();
+        if (this.files.length === 0) {
+            this.readLocalHeaders();
+        }
+    }
 
-        node = results.add("0x" + chunkType.toString(16), zipChunkName(chunkType));
+    // The end record is followed only by a comment, so search for it from the end of the file.
+    findEnd() {
+        const { reader } = this;
+        const last = reader.length() - 22;
+        for (let position = last; position >= Math.max(0, last - 0xFFFF); position--) {
+            if (reader.byteAt(position) === 0x50 && reader.matches(position, [ 0x50, 0x4B, 5, 6 ])
+                && position + 22 + reader.ushortLeAt(position + 20) <= reader.length()) {
+                return position;
+            }
+        }
+        return -1;
+    }
 
-        if (chunkType == 0x0403) {
-            //compressed file data!
-            versionNeeded = stream.readUShortLe();
-            flags = stream.readUShortLe();
-            compressionMethod = stream.readUShortLe();
-            lastModTime = stream.readUShortLe();
-            lastModDate = stream.readUShortLe();
+    readDirectory(end) {
+        const { reader } = this;
+        let count = reader.ushortLeAt(end + 10), size = reader.uintLeAt(end + 12), offset = reader.uintLeAt(end + 16);
+        let directoryEnd = end;
+        this.comment = zipDecodeText(reader.bytesAt(end + 22, reader.ushortLeAt(end + 20)), false);
+        if (reader.ushortLeAt(end + 4) > 0) {
+            this.notes.push([ "Volume", "This is the last of " + (reader.ushortLeAt(end + 4) + 1) + " volumes" ]);
+        }
+        // Large archives have another record with 64-bit values.
+        if (end >= 20 && reader.matches(end - 20, [ 0x50, 0x4B, 6, 7 ])) {
+            let record = reader.ulongLeAt(end - 12);
+            if (!reader.matches(record, [ 0x50, 0x4B, 6, 6 ])) {
+                record = end - 20 - 56;
+            }
+            if (reader.matches(record, [ 0x50, 0x4B, 6, 6 ])) {
+                count = reader.ulongLeAt(record + 32);
+                size = reader.ulongLeAt(record + 40);
+                offset = reader.ulongLeAt(record + 48);
+                directoryEnd = record;
+                this.notes.push([ "Extension", "ZIP64" ]);
+            }
+        }
+        const isEntryAt = (p) => reader.matches(p, [ 0x50, 0x4B, 1, 2 ]);
+        if (count > 0 && isEntryAt(directoryEnd - size)) {
+            this.baseOffset = directoryEnd - size - offset;
+            if (this.baseOffset > 0) {
+                this.notes.push([ "Data before the archive", this.baseOffset + " bytes" ]);
+            }
+        }
+        let position = this.baseOffset + offset;
+        while (isEntryAt(position)) {
+            position = this.readDirectoryEntry(position);
+        }
+        // The count wraps around in archives with too many files.
+        if (this.files.length % 65536 !== count % 65536) {
+            reader.addWarning("The ZIP directory is incomplete.");
+        }
+    }
 
-            crc32 = stream.readUIntLe();
-            compressedSize = stream.readUIntLe();
-            uncompressedSize = stream.readUIntLe();
-            fileNameLength = stream.readUShortLe();
-            extraFieldLength = stream.readUShortLe();
+    readDirectoryEntry(position) {
+        const { reader } = this;
+        const nameLength = reader.ushortLeAt(position + 28), extraLength = reader.ushortLeAt(position + 30), commentLength = reader.ushortLeAt(position + 32);
+        const file = this.readCommonFields(position + 6);
+        file.system = reader.byteAt(position + 5);
+        file.offset = reader.uintLeAt(position + 42);
+        const isUnix = file.system === 3 || file.system === 19;
+        file.mode = isUnix ? reader.ushortLeAt(position + 40) : 0;
+        const nameStart = position + 46, extraStart = nameStart + nameLength, commentStart = extraStart + extraLength;
+        this.readNames(file, nameStart, nameLength, extraLength);
+        file.comment = zipDecodeText(reader.bytesAt(commentStart, commentLength), (file.flags & 0x800) !== 0);
+        this.files.push(file);
+        return commentStart + commentLength;
+    }
 
-            //sanity
-            if (fileNameLength > 10000) {
+    // Reads the part that is the same in both kinds of headers.
+    readCommonFields(position) {
+        const { reader } = this;
+        return {
+            versionNeeded: reader.byteAt(position),
+            flags: reader.ushortLeAt(position + 2),
+            method: reader.ushortLeAt(position + 4),
+            modified: formatDosDate(reader.ushortLeAt(position + 8), reader.ushortLeAt(position + 6)),
+            crc: reader.uintLeAt(position + 10),
+            compressedSize: reader.uintLeAt(position + 14),
+            size: reader.uintLeAt(position + 18)
+        };
+    }
+
+    readNames(file, nameStart, nameLength, extraLength) {
+        const { reader } = this;
+        file.name = zipDecodeText(reader.bytesAt(nameStart, nameLength), (file.flags & 0x800) !== 0);
+        const end = nameStart + nameLength + extraLength;
+        for (let position = nameStart + nameLength; position + 4 <= end;) {
+            const id = reader.ushortLeAt(position), size = reader.ushortLeAt(position + 2);
+            let p = position + 4;
+            position = p + size;
+            if (position > end) {
                 break;
             }
-
-            //read file name...
-            fileName = stream.readAsciiString(fileNameLength);
-
-            node.add("Name", fileName);
-            node.add("Size (compressed)", compressedSize);
-            node.add("Size (uncompressed)", uncompressedSize);
-
-            if (fileList !== null) {
-                fileList.push(fileName);
+            if (id === 1) {
+                // Has only those values that didn't fit into the header.
+                for (const field of [ "size", "compressedSize", "offset" ]) {
+                    if (file[field] === 0xFFFFFFFF && p + 8 <= position) {
+                        file[field] = reader.ulongLeAt(p);
+                        p += 8;
+                    }
+                }
+            } else if (id === 0x5455 && size >= 5 && reader.byteAt(p) & 1) {
+                file.modified = formatDate(reader.intLeAt(p + 1) * 1000);
+            } else if (id === 0x7075 && size > 5) {
+                file.name = zipDecodeText(reader.bytesAt(p + 5, size - 5), true);
+            } else if (id === 0x9901 && size >= 7) {
+                // With AES encryption, this has the actual compression method.
+                file.method = reader.ushortLeAt(p + 5);
             }
-
-            stream.seek(extraFieldLength, 1);
-
-            if (fileName == "mimetype" && compressedSize == uncompressedSize && compressedSize < 256) {
-                // it's trying to tell us something!
-                zipInfo.mimeType = stream.readAsciiString(compressedSize);
-                node.add("MIME type", zipInfo.mimeType);
-            } else {
-                stream.seek(compressedSize, 1);
-            }
-
-            //read data descriptor?
-            if ((flags & 0x8) != 0) {
-                //int s = SearchForSig(disk, new byte[]{0x50, 0x4B, 0x7, 0x8}, 10000);
-                //if (s >= 0) {
-                //    fileSize += s;
-                //} else {
-                //    haveHeader = false;
-                //    break;
-                //}
-            }
-        } else if (chunkType == 0x0807) {
-
-            var dataCrc32 = stream.readUIntLe();
-            var dataCompSize = stream.readUIntLe();
-            var dataUncompSize = stream.readUIntLe();
-
-            node.add("Size (compressed)", dataCompSize);
-            node.add("Size (uncompressed)", dataUncompSize);
-
-        } else if (chunkType == 0x0806) {
-
-            //archive extra data record!
-            extraFieldLength = stream.readUIntLe();
-            stream.seek(extraFieldLength, 1);
-
-            node.add("Size", extraFieldLength);
-
-        } else if (chunkType == 0x0201) {
-
-            //directory file header!
-            var versionMadeBy = stream.readUShortLe();
-            versionNeeded = stream.readUShortLe();
-            flags = stream.readUShortLe();
-            compressionMethod = stream.readUShortLe();
-            lastModTime = stream.readUShortLe();
-            lastModDate = stream.readUShortLe();
-
-            crc32 = stream.readUIntLe();
-            compressedSize = stream.readUIntLe();
-            uncompressedSize = stream.readUIntLe();
-            fileNameLength = stream.readUShortLe();
-            extraFieldLength = stream.readUShortLe();
-            var fileCommentLength = stream.readUShortLe();
-            var diskNumberStart = stream.readUShortLe();
-            var internalFileAttr = stream.readUShortLe();
-            var externalFileAttr = stream.readUIntLe();
-            var relHeaderOffset = stream.readUIntLe();
-
-            fileName = stream.readAsciiString(fileNameLength);
-
-            node.add("Name", fileName);
-            node.add("Size (compressed)", compressedSize);
-            node.add("Size (uncompressed)", uncompressedSize);
-
-            //read extra field...
-            stream.seek(extraFieldLength, 1);
-
-            //read file comment...
-            if (fileCommentLength > 0 && fileCommentLength < 4096) {
-                var fileComment = stream.readAsciiString(fileCommentLength);
-                node.add("Comment", fileComment);
-            } else {
-                stream.seek(fileCommentLength, 1);
-            }
-
-        } else if (chunkType == 0x0505) {
-
-            //digital signature!
-            var dataLength = stream.readUShortLe();
-            stream.seek(dataLength, 1);
-
-            node.add("Size", dataLength);
-
-        } else if (chunkType == 0x0606) {
-
-            //zip64 end of central directory!
-            var sizeOfRecord = stream.readLongLe();
-            if (sizeOfRecord > 0) {
-                stream.seek(sizeOfRecord, 1);
-            }
-
-            node.add("Size", sizeOfRecord);
-
-        } else if (chunkType == 0x0706) {
-
-            //zip64 end of central dir locator!
-            var numberofDisk = stream.readUIntLe();
-            var offsetToCentralDirRec = stream.readLongLe();
-            var numTotalDisks = stream.readUIntLe();
-
-        } else if (chunkType == 0x0605) {
-
-            //directory file header!
-            var diskNumber = stream.readUShortLe();
-            var numDiskWithCentralDir = stream.readUShortLe();
-            var localCentralDirEntries = stream.readUShortLe();
-            var totalCentralDirEntries = stream.readUShortLe();
-            var sizeOfCentralDir = stream.readUIntLe();
-            var offsetToCentralDir = stream.readUIntLe();
-            var zipCommentLength = stream.readUShortLe();
-
-            if (zipCommentLength > 0 && zipCommentLength < 4096) {
-                var zipComment = stream.readAsciiString(zipCommentLength);
-                node.add("Comment", zipComment);
-            } else {
-                stream.seek(zipCommentLength, 1);
-            }
-
-        } else {
-            break;
         }
     }
-    return zipInfo;
-}
 
-function zipChunkName(id) {
-    switch (id)
-    {
-        case 0x0403: return "Local file header";
-        case 0x0806: return "Archive extra data";
-        case 0x0201: return "Central directory file header";
-        case 0x0505: return "Digital signature";
-        case 0x0606: return "Zip64 end of central directory record";
-        case 0x0706: return "Zip64 end of central directory locator";
-        case 0x0605: return "End of central directory record";
+    // Reads the headers in front of each file, for archives without a directory.
+    readLocalHeaders() {
+        const { reader } = this;
+        const bytes = reader.bytesAt(0);
+        const findNext = (from) => {
+            for (let p = bytes.indexOf(0x50, from); p >= 0; p = bytes.indexOf(0x50, p + 1)) {
+                if (bytes[p + 1] === 0x4B && ((bytes[p + 2] === 3 && bytes[p + 3] === 4) || (bytes[p + 2] === 1 && bytes[p + 3] === 2))) {
+                    return p;
+                }
+            }
+            return bytes.length;
+        };
+        let position = findNext(0);
+        while (reader.matches(position, [ 0x50, 0x4B, 3, 4 ]) && position + 30 <= bytes.length) {
+            const nameLength = reader.ushortLeAt(position + 26), extraLength = reader.ushortLeAt(position + 28);
+            const file = this.readCommonFields(position + 4);
+            file.offset = position;
+            this.readNames(file, position + 30, nameLength, extraLength);
+            const start = position + 30 + nameLength + extraLength;
+            if (file.flags & 8 && file.compressedSize === 0) {
+                // The sizes are in a record after the data.
+                position = findNext(start);
+                const end = position - (reader.matches(position - 16, [ 0x50, 0x4B, 7, 8 ]) ? 16 : 12);
+                if (position < bytes.length && end >= start) {
+                    file.crc = reader.uintLeAt(position - 12);
+                    file.compressedSize = reader.uintLeAt(position - 8);
+                    file.size = reader.uintLeAt(position - 4);
+                }
+            } else {
+                position = start + file.compressedSize;
+            }
+            this.files.push(file);
+        }
     }
-    return "Unknown";
+
+    // Returns the unpacked contents of a file, or null if that's not possible.
+    extract(file) {
+        const { reader } = this;
+        const position = this.baseOffset + file.offset;
+        if (file.flags & 1 || !reader.matches(position, [ 0x50, 0x4B, 3, 4 ])) {
+            return null;
+        }
+        const start = position + 30 + reader.ushortLeAt(position + 26) + reader.ushortLeAt(position + 28);
+        const data = reader.bytesAt(start, file.compressedSize);
+        if (file.method === 0) {
+            return data;
+        }
+        return file.method === 8 ? inflate(data, { raw: true, size: file.size }).data : null;
+    }
 }

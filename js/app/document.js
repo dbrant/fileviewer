@@ -25,6 +25,7 @@
  onStatusChange     Optional. The document sets this, and the viewer calls it.
  selectAll()        Optional.
  canZoom            Optional. True if it has the zoom methods of ImageViewer, and toBlob().
+ toolbar            Optional. Element to show next to the names of the views.
  */
 const ContentViewers = {
     bitmap: ImageViewer,
@@ -121,7 +122,7 @@ class FileDocument {
 
         let structure = null;
         try {
-            await Promise.all(this.format.scripts.map((script) => loadScript("js/formats/" + script)));
+            await Promise.all(this.format.scripts.map((script) => loadScript("js/" + script)));
             // Parsing can block the page for a while, so let it update first.
             await new Promise((resolve) => setTimeout(resolve));
             if (this.format.parse) {
@@ -170,17 +171,29 @@ class FileDocument {
                 cover: reader.embeddedPreview
             });
         }
+        if (reader.fallbackContent) {
+            candidates.push(reader.fallbackContent);
+        }
         if (reader.embeddedPreview) {
             candidates.push({ type: "image", blob: reader.embeddedPreview, isEmbeddedPreview: true });
         }
 
-        for (const content of candidates) {
-            const viewer = new ContentViewers[content.type]();
+        for (const candidate of candidates) {
+            let content = candidate, viewer = null;
             try {
+                if (typeof candidate === "function") {
+                    content = candidate();
+                }
+                viewer = new ContentViewers[content.type]();
                 await viewer.load(content);
             } catch (e) {
-                console.log("Could not display " + this.file.name + " as " + content.type + ": " + e);
-                viewer.destroy();
+                console.log("Could not display " + this.file.name + ": " + e);
+                if (candidate === reader.content || typeof candidate === "function") {
+                    reader.addWarning("The content can't be displayed: " + (e.message || e));
+                }
+                if (viewer) {
+                    viewer.destroy();
+                }
                 continue;
             }
             this.isEmbeddedPreview = !!content.isEmbeddedPreview;
@@ -200,6 +213,9 @@ class FileDocument {
         this.viewers[name] = viewer;
         this.viewButtons[name].disabled = false;
         this.body.append(viewer.element);
+        if (viewer.toolbar) {
+            this.viewButtons[name].parentElement.append(viewer.toolbar);
+        }
     }
 
     hasView(name) {
@@ -217,6 +233,9 @@ class FileDocument {
             this.viewButtons[view.name].tabIndex = active ? 0 : -1;
             if (this.hasView(view.name)) {
                 this.viewers[view.name].element.classList.toggle("inactive", !active);
+                if (this.viewers[view.name].toolbar) {
+                    this.viewers[view.name].toolbar.hidden = !active;
+                }
             }
         });
         this.onChange();

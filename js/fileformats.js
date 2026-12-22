@@ -64,7 +64,7 @@ var ResultImage = function(blob) {
  useExtension   True if the format has no reliable signature. Files that nothing else
                 recognizes are then identified by their extension.
  wikiTitle      Title of the Wikipedia article about the format.
- scripts        Files in js/formats that are loaded before calling parse.
+ scripts        Files in the js directory that are loaded before calling parse.
  detect         function(reader): returns true if the file has this format, or an object
                 with properties that override the ones here, for this file only.
  parse          function(reader): returns a ResultNode with the structure of the file, and
@@ -87,33 +87,52 @@ var FileFormat = function(properties) {
     Object.assign(this, properties);
 };
 
+// Scripts for formats that can have Exif, XMP, ICC, or Photoshop metadata, or embedded images
+const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/tiff.js", "formats/metadata.js",
+    "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js" ];
+
 // Formats are tested in this order.
 var FileFormatList = [
+
+    new FileFormat({
+        name: "DICOM",
+        description: "DICOM (Digital Imaging and Communications in Medicine) image.",
+        extensions: [ "dcm", "dicom" ],
+        wikiTitle: "DICOM",
+        scripts: [ "codecs/compression.js", "codecs/jpeg.js", "codecs/jpegls.js", "codecs/jpeg2000.js", "formats/dicomTags.js", "formats/fileDicom.js" ],
+        // Old files have no signature.
+        useExtension: true,
+        detect: function(reader) {
+            // The first 128 bytes can be anything, even the start of a TIFF file.
+            return reader.matches(0x80, "DICM") || (reader.length() > 256 && looksLikeOldDicom(reader));
+        },
+        parse: function(reader) { return parseDicom(reader); }
+    }),
 
     new FileFormat({
         name: "JPEG",
         description: "Lossy format widely used for storing photos and images in digital cameras and the web.",
         extensions: [ "jpg", "jpeg", "jpe", "jfif" ],
         wikiTitle: "JPEG",
-        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js" ],
+        scripts: METADATA_SCRIPTS,
         native: "image",
         detect: function(reader) {
             return reader.matches(0, [ 0xFF, 0xD8, 0xFF ]);
         },
-        parse: function(reader) { return parseJpgStructure(reader); }
+        parse: function(reader) { return parseJpg(reader); }
     }),
 
     new FileFormat({
         name: "PNG",
         description: "Lossless format widely used for storing graphics on the web.",
-        extensions: [ "png" ],
+        extensions: [ "png", "apng" ],
         wikiTitle: "Portable Network Graphics",
-        scripts: [ "filePng.js" ],
+        scripts: METADATA_SCRIPTS,
         native: "image",
         detect: function(reader) {
             return reader.matches(0, [ 0x89, 0x50, 0x4E, 0x47 ]);
         },
-        parse: function(reader) { return parsePngStructure(reader); }
+        parse: function(reader) { return parsePng(reader); }
     }),
 
     new FileFormat({
@@ -121,7 +140,7 @@ var FileFormatList = [
         description: "Lossless format widely used for storing graphics on the web.",
         extensions: [ "gif" ],
         wikiTitle: "GIF",
-        scripts: [ "fileGif.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileGif.js"),
         native: "image",
         detect: function(reader) {
             return reader.matches(0, "GIF8") && reader.matches(5, "a");
@@ -131,16 +150,25 @@ var FileFormatList = [
 
     new FileFormat({
         name: "TIFF",
-        description: "Lossless format used by digital cameras for storing raw images.",
+        description: "Flexible format for scanned documents, photography, and publishing.",
         extensions: [ "tif", "tiff" ],
         wikiTitle: "Tagged Image File Format",
-        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js", "fileTiff.js" ],
+        scripts: METADATA_SCRIPTS.concat("codecs/ccitt.js", "codecs/jpeg2000.js", "formats/fileTiff.js"),
         native: "image",
         detect: function(reader) {
-            return reader.matches(0, [ 0x49, 0x49, 0x2A, 0 ])
-                || reader.matches(0, [ 0x4D, 0x4D, 0, 0x2A ])
-                || reader.matches(0, [ 0x49, 0x49, 0x52, 0x4F ])
-                || reader.matches(0, [ 0x49, 0x49, 0x55, 0 ]);
+            // The raw images of some cameras differ only in the number after the byte order.
+            const rawFormats = [
+                { name: "CR2", description: "Canon raw image.", extensions: [ "cr2" ], isMatch: () => reader.matches(8, "CR") && reader.matches(0, "II*\0") },
+                { name: "ORF", description: "Olympus raw image.", extensions: [ "orf" ], isMatch: () => reader.matches(0, "IIRO") || reader.matches(0, "IIRS") || reader.matches(0, "MMOR") },
+                { name: "RW2", description: "Panasonic raw image.", extensions: [ "rw2", "raw", "rwl" ], isMatch: () => reader.matches(0, "IIU\0") }
+            ];
+            const raw = rawFormats.find((format) => format.isMatch());
+            if (raw) {
+                return { name: raw.name, description: raw.description, extensions: raw.extensions, wikiTitle: "Raw image format", native: null };
+            }
+            return reader.matches(0, "II*\0") || reader.matches(0, "MM\0*")
+                // BigTIFF
+                || reader.matches(0, "II+\0") || reader.matches(0, "MM\0+");
         },
         parse: function(reader) { return parseTiff(reader); }
     }),
@@ -148,13 +176,11 @@ var FileFormatList = [
     new FileFormat({
         name: "PNM",
         description: "Portable bitmap, graymap, or pixmap.",
-        extensions: [ "ppm", "pgm", "pbm", "pnm" ],
+        extensions: [ "ppm", "pgm", "pbm", "pnm", "pam", "pfm" ],
         wikiTitle: "Netpbm",
-        scripts: [ "filePnm.js" ],
+        scripts: [ "codecs/compression.js", "formats/tiff.js", "formats/filePnm.js" ],
         detect: function(reader) {
-            return reader.length() > 2 && reader.matches(0, "P")
-                && reader.byteAt(1) >= 0x31 && reader.byteAt(1) <= 0x36
-                && [ 0xA, 0xD, 0x20 ].indexOf(reader.byteAt(2)) >= 0;
+            return /^P[1-7Ff]\s+(#|\d|[A-Z]+ )/.test(reader.getAsciiStringAt(0, Math.min(64, reader.length())));
         },
         parse: function(reader) { return parsePnm(reader); }
     }),
@@ -164,12 +190,15 @@ var FileFormatList = [
         description: "MP4/M4V/M4A/3GP/MOV audio/video.",
         extensions: [ "mp4", "mov", "m4v", "m4a", "3gp" ],
         wikiTitle: "MP4 file format",
-        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js", "filePng.js", "fileMov.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileMov.js"),
         native: "video",
         mimeType: "video/mp4",
         detect: function(reader) {
             if (!reader.matches(4, "ftyp") || reader.length() < 12) {
-                return false;
+                // Older QuickTime files don't declare their type.
+                const isMov = [ "moov", "mdat", "wide", "free", "skip", "pnot" ].some((type) => reader.matches(4, type)) && reader.length() > 16
+                    && (reader.uintBeAt(0) <= 1 || (reader.uintBeAt(0) >= 8 && reader.uintBeAt(0) <= reader.length()));
+                return isMov && { name: "MOV", description: "QuickTime audio/video.", extensions: [ "mov", "qt" ], wikiTitle: "QuickTime File Format" };
             }
             switch (reader.getAsciiStringAt(8, 4)) {
                 case "avif":
@@ -177,11 +206,21 @@ var FileFormatList = [
                     return { name: "AVIF", description: "AV1 image.", extensions: [ "avif" ], wikiTitle: "AVIF", native: "image", mimeType: "image/avif" };
                 case "heic":
                 case "heix":
+                case "hevc":
+                case "hevx":
+                case "heim":
+                case "heis":
                 case "mif1":
+                case "msf1":
+                    // Some AVIF files have the generic type, and list the actual one after it.
+                    if (reader.getAsciiStringAt(16, Math.min(Math.max(0, reader.uintBeAt(0) - 16), 64, reader.length() - 16)).includes("avif")) {
+                        return { name: "AVIF", description: "AV1 image.", extensions: [ "avif" ], wikiTitle: "AVIF", native: "image", mimeType: "image/avif" };
+                    }
                     return { name: "HEIF", description: "High Efficiency image.", extensions: [ "heic", "heif" ],
                         wikiTitle: "High Efficiency Image File Format", native: "image", mimeType: "image/heic" };
                 case "M4A ":
                 case "M4B ":
+                case "M4P ":
                     return { name: "M4A", description: "MPEG-4 audio.", extensions: [ "m4a" ], native: "audio", mimeType: "audio/mp4" };
                 case "qt  ":
                     return { name: "MOV", description: "QuickTime audio/video.", extensions: [ "mov" ], wikiTitle: "QuickTime File Format" };
@@ -196,7 +235,7 @@ var FileFormatList = [
         description: "Better Portable Graphics format.",
         extensions: [ "bpg" ],
         wikiTitle: "Better Portable Graphics",
-        scripts: [ "bpgdec8.js", "fileBpg.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/bpgdec8.js", "formats/fileBpg.js"),
         detect: function(reader) {
             return reader.matches(0, [ 0x42, 0x50, 0x47, 0xFB ]);
         },
@@ -209,7 +248,11 @@ var FileFormatList = [
         extensions: [ "tga", "icb", "vda", "vst" ],
         useExtension: true,
         wikiTitle: "Truevision TGA",
-        scripts: [ "fileTga.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileTga.js"),
+        detect: function(reader) {
+            // Only newer versions of the format have a signature, which is at the end.
+            return reader.length() > 44 && reader.matches(reader.length() - 18, "TRUEVISION-XFILE.");
+        },
         parse: function(reader) { return parseTga(reader); }
     }),
 
@@ -218,10 +261,10 @@ var FileFormatList = [
         description: "ZSoft Paintbrush graphics.",
         extensions: [ "pcx" ],
         wikiTitle: "PCX",
-        scripts: [ "filePcx.js" ],
+        scripts: [ "formats/filePcx.js" ],
         detect: function(reader) {
             return reader.length() > 3
-                && reader.byteAt(0) == 0xA && reader.byteAt(1) <= 5 && reader.byteAt(2) == 1
+                && reader.byteAt(0) == 0xA && reader.byteAt(1) <= 5 && reader.byteAt(2) <= 1
                 && [ 1, 2, 4, 8 ].indexOf(reader.byteAt(3)) >= 0;
         },
         parse: function(reader) { return parsePcx(reader); }
@@ -232,7 +275,7 @@ var FileFormatList = [
         description: "Silicon Graphics image.",
         extensions: [ "sgi", "rgb", "rgba", "bw" ],
         wikiTitle: "Silicon Graphics Image",
-        scripts: [ "fileSgi.js" ],
+        scripts: [ "formats/tiff.js", "formats/fileSgi.js" ],
         detect: function(reader) {
             return reader.length() > 5 && reader.matches(0, [ 0x1, 0xDA ])
                 && reader.byteAt(2) <= 1
@@ -245,9 +288,9 @@ var FileFormatList = [
     new FileFormat({
         name: "RAS",
         description: "Sun Raster image.",
-        extensions: [ "ras", "sun" ],
+        extensions: [ "ras", "sun", "im1", "im8", "im24", "im32" ],
         wikiTitle: "Sun Raster",
-        scripts: [ "fileRas.js" ],
+        scripts: [ "formats/fileRas.js" ],
         detect: function(reader) {
             return reader.matches(0, [ 0x59, 0xA6, 0x6A, 0x95 ]);
         },
@@ -259,10 +302,11 @@ var FileFormatList = [
         description: "Windows or OS/2 bitmap.",
         extensions: [ "bmp", "dib" ],
         wikiTitle: "BMP file format",
-        scripts: [ "fileBmp.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileBmp.js"),
         native: "image",
         detect: function(reader) {
-            return reader.matches(0, "BM") && reader.matches(6, [ 0 ]) && reader.matches(8, [ 0 ]);
+            // The reserved fields aren't always zero, so check the size of the header.
+            return reader.matches(0, "BM") && reader.length() >= 26 && [ 12, 16, 40, 52, 56, 64, 108, 124 ].includes(reader.uintLeAt(14));
         },
         parse: function(reader) { return parseBmp(reader); }
     }),
@@ -272,9 +316,9 @@ var FileFormatList = [
         description: "General RIFF container format.",
         extensions: [ "riff" ],
         wikiTitle: "Resource Interchange File Format",
-        scripts: [ "fileRiff.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileRiff.js"),
         detect: function(reader) {
-            if (!reader.matches(0, "RIFF")) {
+            if (![ "RIFF", "RIFX", "RF64", "BW64" ].some((type) => reader.matches(0, type))) {
                 return false;
             }
             var riffType = reader.length() >= 12 ? reader.getAsciiStringAt(8, 4) : "";
@@ -308,9 +352,9 @@ var FileFormatList = [
         description: "Fujifilm raw image.",
         extensions: [ "raf" ],
         wikiTitle: "Raw image format",
-        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js", "fileRaf.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileRaf.js"),
         detect: function(reader) {
-            return reader.matches(0, "FUJI") && reader.matches(12, "RAW 0201");
+            return reader.matches(0, "FUJIFILMCCD-RAW ");
         },
         parse: function(reader) { return parseRaf(reader); }
     }),
@@ -320,36 +364,24 @@ var FileFormatList = [
         description: "X PixMap icon.",
         extensions: [ "xpm" ],
         wikiTitle: "X PixMap",
-        scripts: [ "fileXpm.js" ],
+        scripts: [ "formats/fileXpm.js" ],
         detect: function(reader) {
-            return reader.matches(0, "/* XPM");
+            return /^\s*\/\*\s*XPM\s*\*\//.test(reader.getAsciiStringAt(0, Math.min(64, reader.length()))) || reader.matches(0, "! XPM2");
         },
         parse: function(reader) { return parseXpm(reader); }
     }),
 
     new FileFormat({
-        name: "DICOM",
-        description: "DICOM (Digital Imaging and Communications in Medicine) image.",
-        extensions: [ "dcm", "dicom" ],
-        wikiTitle: "DICOM",
-        scripts: [ "fileDicom.js" ],
-        detect: function(reader) {
-            return reader.matches(0x80, [ 0x44, 0x49, 0x43, 0x4D, 0x2, 0x0 ]);
-        },
-        parse: function(reader) { return parseDicom(reader); }
-    }),
-
-    new FileFormat({
         name: "MP3",
         description: "MPEG-1 or MPEG-2 Audio Layer III.",
-        extensions: [ "mp3" ],
+        extensions: [ "mp3", "mp2", "mp1", "mpga" ],
         useExtension: true,
         wikiTitle: "MP3",
-        scripts: [ "tiff.js", "fileJpg.js", "filePng.js", "filePsd.js", "fileMp3.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js"),
         native: "audio",
         mimeType: "audio/mpeg",
         detect: function(reader) {
-            return reader.length() > 3 && reader.matches(0, "ID3") && reader.byteAt(3) > 1 && reader.byteAt(3) < 8;
+            return reader.length() > 3 && reader.matches(0, "ID3") && reader.byteAt(3) > 1 && reader.byteAt(3) < 5;
         },
         parse: function(reader) { return parseMp3(reader); }
     }),
@@ -359,9 +391,10 @@ var FileFormatList = [
         description: "ZIP compressed file container.",
         extensions: [ "zip" ],
         wikiTitle: "ZIP (file format)",
-        scripts: [ "fileZip.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileZip.js"),
         detect: function(reader) {
-            return reader.matches(0, [ 0x50, 0x4B, 0x3, 0x4 ]);
+            // The other two are for an empty archive, and for one that is split into volumes.
+            return reader.matches(0, "PK\x03\x04") || reader.matches(0, "PK\x05\x06") || reader.matches(0, "PK\x07\x08PK\x03\x04");
         },
         parse: function(reader) { return parseZip(reader); }
     }),
@@ -369,11 +402,11 @@ var FileFormatList = [
     new FileFormat({
         name: "PSD",
         description: "Adobe Photoshop image.",
-        extensions: [ "psd" ],
+        extensions: [ "psd", "psb", "pdd" ],
         wikiTitle: "Adobe Photoshop",
-        scripts: [ "tiff.js", "fileJpg.js", "filePsd.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/psdCompositor.js"),
         detect: function(reader) {
-            return reader.matches(0, "8BPS") && reader.matches(5, [ 1 ]);
+            return reader.matches(0, "8BPS\0\x01") || reader.matches(0, "8BPS\0\x02");
         },
         parse: function(reader) { return parsePsd(reader); }
     }),
@@ -383,17 +416,22 @@ var FileFormatList = [
         description: "Ogg container format.",
         extensions: [ "ogg", "oga", "ogv", "opus" ],
         wikiTitle: "Ogg",
-        scripts: [ "fileOgg.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileOgg.js"),
         native: "audio",
         mimeType: "audio/ogg",
         detect: function(reader) {
             if (!reader.matches(0, "OggS")) {
                 return false;
             }
+            // This is the start of the first packet, if it's alone on its page.
+            if (reader.matches(0x1C, "OpusHead")) {
+                return { description: "Ogg Opus audio.", extensions: [ "opus", "ogg" ], wikiTitle: "Opus (audio format)" };
+            }
             if (reader.matches(0x1D, "vorbis")) {
                 return { description: "Ogg Vorbis audio.", extensions: [ "ogg", "oga" ], wikiTitle: "Vorbis" };
             }
-            if (reader.matches(0x1D, "theora")) {
+            // The skeleton stream is mostly used in videos.
+            if (reader.matches(0x1D, "theora") || reader.matches(0x1C, "fishead")) {
                 return { description: "Ogg Theora video.", extensions: [ "ogv" ], wikiTitle: "Theora", native: "video", mimeType: "video/ogg" };
             }
             return true;
@@ -404,9 +442,9 @@ var FileFormatList = [
     new FileFormat({
         name: "OLE",
         description: "Microsoft OLE container format.",
-        extensions: [ "doc", "xls", "ppt" ],
+        extensions: [ "doc", "xls", "ppt", "msi", "msg" ],
         wikiTitle: "Object Linking and Embedding",
-        scripts: [ "fileOle.js" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileOle.js"),
         detect: function(reader) {
             return reader.matches(0, [ 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1 ]);
         },
@@ -418,7 +456,7 @@ var FileFormatList = [
         description: "Roshal Archive container.",
         extensions: [ "rar" ],
         wikiTitle: "RAR (file format)",
-        scripts: [ "fileRar.js" ],
+        scripts: [ "codecs/compression.js", "formats/tiff.js", "formats/fileRar.js" ],
         detect: function(reader) {
             return reader.matches(0, [ 0x52, 0x61, 0x72, 0x21, 0x1A, 0x7 ]);
         },
@@ -430,7 +468,7 @@ var FileFormatList = [
         description: "Adaptive Multi-Rate audio codec.",
         extensions: [ "amr" ],
         wikiTitle: "Adaptive Multi-Rate audio codec",
-        scripts: [ "fileAmr.js" ],
+        scripts: [ "formats/fileAmr.js" ],
         detect: function(reader) {
             return reader.matches(0, "#!AMR");
         },
@@ -459,7 +497,7 @@ var FileFormatList = [
         description: "Plain text.",
         extensions: [ "txt" ],
         wikiTitle: "Text file",
-        scripts: [ "fileText.js" ],
+        scripts: [ "formats/fileText.js" ],
         detect: looksLikeText,
         parse: function(reader) { return parseText(reader); }
     })
@@ -470,6 +508,23 @@ var UnknownFileFormat = new FileFormat({
     name: "Unknown",
     description: "Unknown file type"
 });
+
+// A file without a header starts with an element of group 2 or 8. The element's number is small, and
+// it's followed by either its type or its length. The first two elements are in the same group.
+function looksLikeOldDicom(reader) {
+    return [ true, false ].some((little) => {
+        const view = reader.dataView;
+        const group = view.getUint16(0, little), element = view.getUint16(2, little);
+        if ((group !== 2 && group !== 8) || element > 0xFF) {
+            return false;
+        }
+        if (/^(UL|UI|CS|LO|SH|DA|TM|OB)$/.test(reader.getAsciiStringAt(4, 2))) {
+            return true;
+        }
+        const length = view.getUint32(4, little);
+        return length < 128 && (element !== 0 || length === 4) && view.getUint16(8 + length, little) === group;
+    });
+}
 
 function looksLikeText(reader) {
     if (reader.matches(0, [ 0xFF, 0xFE ]) || reader.matches(0, [ 0xFE, 0xFF ])) {

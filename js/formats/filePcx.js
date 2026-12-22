@@ -15,249 +15,151 @@
  limitations under the License.
  */
 
-function parsePcx(reader)
-{
-	var results = new ResultNode("PCX structure");
-	try {
-		var stream = new DataStream(reader);
+const PCX_VERSION_NAMES = {
+    0: "PC Paintbrush 2.5", 2: "PC Paintbrush 2.8, with palette", 3: "PC Paintbrush 2.8, without palette", 4: "PC Paintbrush for Windows",
+    5: "PC Paintbrush 3.0 or later"
+};
 
-        var imgWidth;
-        var imgHeight;
-        var imgBpp;
-        var tempByte;
-        var x, y, i, j;
-        var b, p, val;
-        var scanline, realscanline;
-        var colorPalette;
+const PCX_EGA_COLORS = [ 0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
+    0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF ];
+const PCX_CGA_COLORS = [ 0x000000, 0x55FFFF, 0xFF55FF, 0xFFFFFF ];
 
-        tempByte = stream.readByte();
-        if (tempByte != 10) {
-            throw "This is not a valid PCX file.";
+function parsePcx(reader) {
+    const results = new ResultNode("PCX structure");
+    try {
+        const version = reader.byteAt(1), encoding = reader.byteAt(2), bits = reader.byteAt(3);
+        const left = reader.ushortLeAt(4), top = reader.ushortLeAt(6);
+        const width = reader.ushortLeAt(8) - left + 1, height = reader.ushortLeAt(10) - top + 1;
+        const planes = reader.byteAt(65), paletteType = reader.ushortLeAt(68);
+        const bytesPerLine = reader.ushortLeAt(66) || Math.ceil(width * bits / 8);
+        results.add("Version", describeEnum(version, PCX_VERSION_NAMES));
+        results.add("Compression", describeEnum(encoding, [ "None", "Run-length encoding" ]));
+        results.add("Width", width);
+        results.add("Height", height);
+        results.add("Position", left + ", " + top);
+        results.add("Bits per pixel", bits + (planes === 1 ? "" : " in each of " + planes + " planes"));
+        results.add("Resolution", reader.ushortLeAt(12) + " × " + reader.ushortLeAt(14) + " dpi");
+        results.add("Bytes per line", bytesPerLine);
+        results.add("Palette type", describeEnum(paletteType, { 0: "Not specified", 1: "Color", 2: "Grayscale" }));
+        if (reader.ushortLeAt(70) > 0) {
+            results.add("Screen size", reader.ushortLeAt(70) + " × " + reader.ushortLeAt(72));
         }
-        tempByte = stream.readByte();
-        if (tempByte < 3 || tempByte > 5) {
-            throw "Only Version 3, 4, and 5 PCX files are supported.";
+        if (width < 1 || height < 1) {
+            throw new Error("This image has invalid dimensions.");
         }
-        tempByte = stream.readByte();
-        if (tempByte != 1) {
-            throw "Invalid PCX compression type.";
-        }
-        imgBpp = stream.readByte();
-        if (imgBpp != 8 && imgBpp != 4 && imgBpp != 2 && imgBpp != 1) {
-            throw "Only 8, 4, 2, and 1-bit PCX samples are supported.";
-        }
-
-        var xmin = stream.readUShortLe();
-        var ymin = stream.readUShortLe();
-        var xmax = stream.readUShortLe();
-        var ymax = stream.readUShortLe();
-
-        imgWidth = xmax - xmin + 1;
-        imgHeight = ymax - ymin + 1;
-
-        if ((imgWidth < 1) || (imgHeight < 1) || (imgWidth > 32767) || (imgHeight > 32767)) {
-            throw "This PCX file appears to have invalid dimensions.";
+        const isRgb = bits === 8 && (planes === 3 || planes === 4);
+        if (planes < 1 || (bits * planes > 8 && !isRgb)) {
+            throw new Error("Unsupported combination of " + planes + " planes with " + bits + " bits each.");
         }
 
-        stream.readUShortLe(); //hdpi
-        stream.readUShortLe(); //vdpi
-
-        colorPalette = stream.readBytes(48);
-        stream.skip(1);
-
-        var numPlanes = stream.readByte();
-        var bytesPerLine = stream.readUShortLe();
-        if (bytesPerLine == 0) {
-            bytesPerLine = xmax - xmin + 1;
+        const data = new Uint8Array(bytesPerLine * planes * height);
+        const input = reader.bytesAt(128);
+        let count = Math.min(input.length, data.length);
+        if (encoding === 0) {
+            data.set(input.subarray(0, count));
+        } else {
+            count = pcxDecompress(input, data);
+        }
+        if (count < data.length) {
+            reader.addWarning("The image data is truncated.");
         }
 
-        if (imgBpp == 8 && numPlanes == 1)
-        {
-            stream.seek(-768, 2);
-            colorPalette = stream.readBytes(768);
-        }
-
-        //fix color palette if it's a 1-bit image, and there's no palette information
-        if (imgBpp == 1)
-        {
-            if ((colorPalette[0] == colorPalette[3]) && (colorPalette[1] == colorPalette[4]) && (colorPalette[2] == colorPalette[5]))
-            {
-                colorPalette[0] = colorPalette[1] = colorPalette[2] = 0;
-                colorPalette[3] = colorPalette[4] = colorPalette[5] = 0xFF;
+        const palette = isRgb ? null : pcxGetPalette(reader, results, version, bits, planes, paletteType);
+        const image = new ImageData(width, height);
+        const pixels = image.data;
+        const mask = (1 << bits) - 1;
+        const hasAlpha = planes === 4 && isRgb && data.some((value, i) => Math.floor(i / bytesPerLine) % 4 === 3 && value !== 0);
+        for (let y = 0, p = 0; y < height; y++) {
+            const row = y * bytesPerLine * planes;
+            for (let x = 0; x < width; x++, p += 4) {
+                pixels[p + 3] = 255;
+                // Lines can be shorter than the image, but only in damaged files.
+                if (x * bits >= bytesPerLine * 8) {
+                    continue;
+                }
+                if (isRgb) {
+                    for (let i = 0; i < (hasAlpha ? 4 : 3); i++) {
+                        pixels[p + i] = data[row + i * bytesPerLine + x];
+                    }
+                    continue;
+                }
+                let index = 0;
+                const position = row + (x * bits >> 3), shift = 8 - bits - (x * bits & 7);
+                for (let i = 0; i < planes; i++) {
+                    index |= ((data[position + i * bytesPerLine] >> shift) & mask) << (i * bits);
+                }
+                const color = palette[index];
+                pixels[p] = color >> 16;
+                pixels[p + 1] = (color >> 8) & 0xFF;
+                pixels[p + 2] = color & 0xFF;
             }
         }
-
-        stream.seek(128, 0);
-
-        x = 0;
-        y = 0;
-        var rleReader = new pcxRleReader(stream);
-
-        results.add("Width", imgWidth);
-        results.add("Height", imgHeight);
-        results.add("Bits per pixel", imgBpp);
-        results.add("Bit planes", numPlanes);
-
-        var bmpDataId = reader.createImageData(imgWidth, imgHeight);
-        var bmpData = bmpDataId.data;
-
-        try {
-            if (imgBpp == 1) {
-                scanline = [];
-                for (y = 0; y < imgHeight; y++) {
-                    //add together all the planes...
-                    realscanline = Array.apply(null, new Array(bytesPerLine * 8)).map(Number.prototype.valueOf, 0);
-                    for (p = 0; p < numPlanes; p++) {
-                        x = 0;
-                        for (i = 0; i < bytesPerLine; i++) {
-                            scanline[i] = rleReader.readByte();
-                            for (b = 7; b >= 0; b--) {
-                                if ((scanline[i] & (1 << b)) != 0) val = 1; else val = 0;
-                                realscanline[x] |= (val << p);
-                                x++;
-                            }
-                        }
-                    }
-                    for (x = 0; x < imgWidth; x++) {
-                        i = realscanline[x];
-                        bmpData[4 * (y * imgWidth + x)] = colorPalette[i * 3];
-                        bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[i * 3 + 1];
-                        bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[i * 3 + 2];
-                        bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                    }
-                }
-            }
-            else {
-                if (numPlanes == 1) {
-                    if (imgBpp == 8) {
-                        scanline = [];
-                        for (y = 0; y < imgHeight; y++) {
-                            for (i = 0; i < bytesPerLine; i++) {
-                                scanline[i] = rleReader.readByte();
-                            }
-                            for (x = 0; x < imgWidth; x++) {
-                                i = scanline[x];
-                                bmpData[4 * (y * imgWidth + x)] = colorPalette[i * 3];
-                                bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[i * 3 + 1];
-                                bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[i * 3 + 2];
-                                bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                            }
-                        }
-                    }
-                    else if (imgBpp == 4) {
-                        scanline = [];
-                        for (y = 0; y < imgHeight; y++) {
-                            for (i = 0; i < bytesPerLine; i++) {
-                                scanline[i] = rleReader.readByte();
-                            }
-                            for (x = 0; x < imgWidth; x++) {
-                                i = scanline[x / 2];
-                                bmpData[4 * (y * imgWidth + x)] = colorPalette[((i >> 4) & 0xF) * 3];
-                                bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[((i >> 4) & 0xF) * 3 + 1];
-                                bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[((i >> 4) & 0xF) * 3 + 2];
-                                bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                                x++;
-                                bmpData[4 * (y * imgWidth + x)] = colorPalette[(i & 0xF) * 3];
-                                bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[(i & 0xF) * 3 + 1];
-                                bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[(i & 0xF) * 3 + 2];
-                                bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                            }
-                        }
-                    }
-                    else if (imgBpp == 2) {
-                        scanline = [];
-                        for (y = 0; y < imgHeight; y++) {
-                            for (i = 0; i < bytesPerLine; i++) {
-                                scanline[i] = rleReader.readByte();
-                            }
-                            for (x = 0; x < imgWidth; x++) {
-                                i = scanline[x / 4];
-                                bmpData[4 * (y * imgWidth + x)] = colorPalette[((i >> 6) & 0x3) * 3];
-                                bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[((i >> 6) & 0x3) * 3 + 1];
-                                bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[((i >> 6) & 0x3) * 3 + 2];
-                                bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                                x++;
-                                bmpData[4 * (y * imgWidth + x)] = colorPalette[((i >> 4) & 0x3) * 3];
-                                bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[((i >> 4) & 0x3) * 3 + 1];
-                                bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[((i >> 4) & 0x3) * 3 + 2];
-                                bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                                x++;
-                                bmpData[4 * (y * imgWidth + x)] = colorPalette[((i >> 2) & 0x3) * 3];
-                                bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[((i >> 2) & 0x3) * 3 + 1];
-                                bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[((i >> 2) & 0x3) * 3 + 2];
-                                bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                                x++;
-                                bmpData[4 * (y * imgWidth + x)] = colorPalette[(i & 0x3) * 3];
-                                bmpData[4 * (y * imgWidth + x) + 1] = colorPalette[(i & 0x3) * 3 + 1];
-                                bmpData[4 * (y * imgWidth + x) + 2] = colorPalette[(i & 0x3) * 3 + 2];
-                                bmpData[4 * (y * imgWidth + x) + 3] = 0xFF;
-                            }
-                        }
-                    }
-                }
-                else if (numPlanes == 3) {
-                    var scanlineR = [];
-                    var scanlineG = [];
-                    var scanlineB = [];
-                    var bytePtr = 0;
-
-                    for (y = 0; y < imgHeight; y++) {
-                        for (i = 0; i < bytesPerLine; i++) {
-                            scanlineR[i] = rleReader.readByte();
-                        }
-                        for (i = 0; i < bytesPerLine; i++) {
-                            scanlineG[i] = rleReader.readByte();
-                        }
-                        for (i = 0; i < bytesPerLine; i++) {
-                            scanlineB[i] = rleReader.readByte();
-                        }
-
-                        for (var n = 0; n < imgWidth; n++) {
-                            bmpData[bytePtr++] = scanlineR[n];
-                            bmpData[bytePtr++] = scanlineG[n];
-                            bmpData[bytePtr++] = scanlineB[n];
-                            bmpData[bytePtr++] = 0xFF;
-                        }
-                    }
-                }
-
-            }//bpp
-
-        } catch(e) {
-            // give a partial image, in case of error or eof
-        }
-
-        reader.setContent({ type: "bitmap", imageData: bmpDataId });
-
-    } catch(e) {
-		reader.addWarning("Error while reading PCX: " + e);
-	}
-	return results;
+        reader.setContent({ type: "bitmap", imageData: image });
+    } catch (e) {
+        reader.addWarning("Error while reading PCX: " + e);
+    }
+    return results;
 }
 
-var pcxRleReader = function(stream) {
-    this.stream = stream;
-    this.currentByte = 0;
-    this.runLength = 0;
-    this.runIndex = 0;
-
-    this.readByte = function () {
-        if (this.runLength > 0) {
-            this.runIndex++;
-            if (this.runIndex == (this.runLength - 1))
-                this.runLength = 0;
+// Returns the number of bytes that were decompressed.
+function pcxDecompress(input, output) {
+    let position = 0, end = 0;
+    while (end < output.length && position < input.length) {
+        const value = input[position++];
+        if (value < 0xC0) {
+            output[end++] = value;
+        } else if (position < input.length) {
+            const runEnd = Math.min(end + (value & 0x3F), output.length);
+            output.fill(input[position++], end, runEnd);
+            end = runEnd;
         }
-        else {
-            this.currentByte = this.stream.readByte();
-            if (this.currentByte > 191) {
-                this.runLength = this.currentByte - 192;
-                this.currentByte = this.stream.readByte();
-                if (this.runLength == 1) {
-                    this.runLength = 0;
-                }
-                this.runIndex = 0;
-            }
-        }
-        return this.currentByte;
     }
-};
+    return end;
+}
+
+// Returns the colors as packed RGB values. The many versions of the format, and of the programs
+// that write it, make it necessary to guess which palette is meant.
+function pcxGetPalette(reader, results, version, bits, planes, paletteType) {
+    const readColors = (offset, count) => Array.from({ length: count }, (_, i) =>
+        (reader.byteAt(offset + i * 3) << 16) | (reader.byteAt(offset + i * 3 + 1) << 8) | reader.byteAt(offset + i * 3 + 2));
+    const count = 1 << (bits * planes);
+    const getGrays = () => Array.from({ length: count }, (_, i) => Math.round(i * 255 / (count - 1)) * 0x010101);
+    const describe = (name) => results.add("Palette", name);
+
+    if (count > 16) {
+        const position = reader.length() - 769;
+        if (count === 256 && position >= 128 && reader.byteAt(position) === 0x0C) {
+            describe("256 colors, at the end of the file");
+            return readColors(position + 1, 256);
+        }
+        describe("None, displayed as grayscale");
+        return getGrays();
+    }
+
+    const header = readColors(16, 16);
+    const isEmpty = header.every((color) => color === 0);
+    if (count === 2) {
+        // Few programs set the palette correctly for black and white images. Trust it only if
+        // it has two different colors, and nothing else.
+        if (version !== 3 && header[0] !== header[1] && header.slice(2).every((color) => color === 0)) {
+            describe("2 colors");
+            return header;
+        }
+        describe("Black and white");
+        return getGrays();
+    }
+    if (paletteType === 2 && isEmpty) {
+        describe("Grayscale");
+        return getGrays();
+    }
+    if (version !== 3 && version !== 4 && !isEmpty) {
+        describe(count + " colors");
+        return header;
+    }
+    if (count === 4) {
+        describe("Standard CGA colors");
+        return PCX_CGA_COLORS;
+    }
+    describe("Standard EGA colors");
+    return count === 8 ? [ 0 ].concat(PCX_EGA_COLORS.slice(9)) : PCX_EGA_COLORS;
+}
