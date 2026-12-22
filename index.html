@@ -9,6 +9,10 @@
     <!-- Applies the theme before anything is painted. -->
     <script>try { document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "auto"); } catch (e) {}</script>
     <link rel="stylesheet" href="main.css">
+    <!-- What the workers need for every file, in addition to what is loaded below -->
+    <link rel="prefetch" href="js/fileWorker.js">
+    <link rel="prefetch" href="js/datareader.js">
+    <link rel="prefetch" href="js/formatting.js">
 </head>
 <body>
 
@@ -55,8 +59,6 @@
     <form method="dialog"><button class="primary-button">Close</button></form>
 </dialog>
 
-<script src="js/datareader.js"></script>
-<script src="js/formatting.js"></script>
 <script src="js/fileformats.js"></script>
 <script src="js/viewers/imageViewer.js"></script>
 <script src="js/viewers/textViewer.js"></script>
@@ -65,6 +67,7 @@
 <script src="js/viewers/structureViewer.js"></script>
 <script src="js/app/settings.js"></script>
 <script src="js/app/menubar.js"></script>
+<script src="js/app/fileWorkerClient.js"></script>
 <script src="js/app/document.js"></script>
 <script src="js/app/workspace.js"></script>
 <script src="js/app/main.js"></script>

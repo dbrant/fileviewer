@@ -24,6 +24,7 @@ const STRUCTURE_AUTO_EXPAND_LIMIT = 2000; // trees with more nodes than this sta
  */
 class StructureViewer {
 
+    // The structure comes from a worker, so its nodes and values have no methods.
     constructor(file, format, structure, warnings) {
         this.structure = structure;
         this.fileInfo = this.getFileInfo(file, format);
@@ -53,7 +54,7 @@ class StructureViewer {
         if (file.lastModified) {
             info.push([ "Modified", new Date(file.lastModified).toLocaleString() ]);
         }
-        info.push([ "Format", format === UnknownFileFormat ? format.description : format.name + " — " + format.description ]);
+        info.push([ "Format", format.name === UnknownFileFormat.name ? format.description : format.name + " — " + format.description ]);
         if (format.wikiTitle) {
             info.push([ "On Wikipedia", new ResultLink(format.wikiTitle, wikipediaUrl(format.wikiTitle)) ]);
         }
@@ -178,7 +179,7 @@ class StructureViewer {
     }
 
     createValue(value) {
-        if (value instanceof ResultLink && value.url) {
+        if (value.url) {
             const link = document.createElement("a");
             link.href = value.url;
             link.target = "_blank";
@@ -186,14 +187,21 @@ class StructureViewer {
             link.textContent = this.cleanText(value.text);
             return link;
         }
-        if (value instanceof ResultImage) {
+        if (value.blob) {
             const image = new Image();
             image.alt = "Embedded image";
             image.src = URL.createObjectURL(value.blob);
             this.urls.push(image.src);
             return image;
         }
-        return this.cleanText(value.toString());
+        return this.getText(value);
+    }
+
+    getText(value) {
+        if (value.blob) {
+            return "(image, " + value.blob.size + " bytes)";
+        }
+        return this.cleanText(String(value.text === undefined ? value : value.text));
     }
 
     // Values often come from fixed-size fields that are padded with nulls.
@@ -218,9 +226,9 @@ class StructureViewer {
     }
 
     toText() {
-        const lines = this.fileInfo.map(([ key, value ]) => key + ": " + value);
+        const lines = this.fileInfo.map(([ key, value ]) => key + ": " + this.getText(value));
         const addNode = (node, indent) => {
-            const value = this.cleanText(node.value.toString());
+            const value = this.getText(node.value);
             lines.push("  ".repeat(indent) + this.cleanText(node.key) + (value ? ": " + value : ""));
             node.nodes.forEach((child) => addNode(child, indent + 1));
         };

@@ -156,7 +156,7 @@ function xpmGetColor(text) {
     }
     // The rest are the same as in CSS, so let the browser look them up.
     if (/^[a-z]+$/.test(name)) {
-        const context = document.createElement("canvas").getContext("2d");
+        const context = new OffscreenCanvas(1, 1).getContext("2d");
         context.fillStyle = "#123456";
         context.fillStyle = name;
         if (/^#[0-9a-f]{6}$/.test(context.fillStyle) && context.fillStyle !== "#123456") {

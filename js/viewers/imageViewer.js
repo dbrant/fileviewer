@@ -23,6 +23,9 @@ const MAX_PAGE_ATTEMPTS = 10;
 // Used for frames that don't have a duration, in milliseconds
 const DEFAULT_FRAME_DURATION = 100;
 
+// If a page takes longer than this to load, the user is told about it. In milliseconds.
+const PAGE_LOADING_DELAY = 300;
+
 // Formats whose animations can be split into frames by the browser
 const BROWSER_ANIMATION_TYPES = [ "image/gif", "image/png", "image/webp", "image/avif" ];
 
@@ -37,7 +40,8 @@ const BROWSER_ANIMATION_TYPES = [ "image/gif", "image/png", "image/webp", "image
      getPage(index)      Returns the ImageData or Blob of a page, or a promise. It's called each
                          time the page is shown.
      pageLabel           What to call a page, such as "Frame". The default is "Page".
-     getPageName(index)  Returns a name or description to show for a page, if it has any.
+     getPageName(index)  Returns a name or description to show for a page, if it has any. It's
+                         called after getPage.
      getDuration(index)  Returns for how long to show a page, in milliseconds, which makes it
                          possible to play the pages. It's called after getPage.
      autoPlay            True to start playing right away.
@@ -165,6 +169,7 @@ class ImageViewer {
             page = await this.loadImage(page);
         }
         if (!this.isDestroyed) {
+            this.pageName = this.content.getPageName ? this.content.getPageName(index) : "";
             this.display(page);
         }
     }
@@ -244,6 +249,10 @@ class ImageViewer {
             return;
         }
         this.isLoadingPage = true;
+        const timer = setTimeout(() => {
+            this.isSlow = true;
+            this.pageBar.update();
+        }, PAGE_LOADING_DELAY);
         let shown;
         do {
             shown = this.pageIndex;
@@ -258,6 +267,8 @@ class ImageViewer {
             }
             this.pageError = error;
         } while (shown !== this.pageIndex && !this.isDestroyed);
+        clearTimeout(timer);
+        this.isSlow = false;
         this.isLoadingPage = false;
         this.pageBar.update();
     }
@@ -530,8 +541,7 @@ class PageBar {
         this.input.value = pageIndex + 1;
         this.slider.value = pageIndex + 1;
         this.slider.setAttribute("aria-valuetext", this.label + " " + (pageIndex + 1) + " of " + pageCount);
-        const { getPageName } = viewer.content;
-        this.description.textContent = this.description.title = viewer.pageError || (getPageName && getPageName(pageIndex)) || "";
+        this.description.textContent = this.description.title = viewer.isSlow ? "Loading…" : viewer.pageError || viewer.pageName || "";
         if (this.playButton && this.isPlaying !== !!isPlaying) {
             this.isPlaying = !!isPlaying;
             this.setIcon(this.playButton, isPlaying ? "pause" : "play", isPlaying ? "Pause" : "Play");

@@ -326,4 +326,7 @@
     }));
 
     updateWindow();
+    if (location.protocol === "file:") {
+        showToast("Files can't be opened, because this page didn't come from a web server. See the readme file.");
+    }
 })();

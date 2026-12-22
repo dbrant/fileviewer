@@ -15,6 +15,9 @@
  limitations under the License.
  */
 
+// How many files to load at the same time. Each one uses a processor and memory of its own.
+const MAX_LOADING_FILES = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+
 // Manages the open files and their tabs.
 class Workspace {
 
@@ -27,6 +30,7 @@ class Workspace {
         this.onError = onError;
         this.documents = [];
         this.active = null;
+        this.loadingCount = 0;
 
         tabStrip.addEventListener("keydown", (event) => {
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -64,15 +68,31 @@ class Workspace {
             return;
         }
         this.activate(opened[0]);
-        opened.forEach((doc) => {
+        this.loadNext();
+    }
+
+    // Starts loading files that are still waiting, unless there are enough already. The one that
+    // the user is looking at goes first.
+    loadNext() {
+        while (this.loadingCount < MAX_LOADING_FILES) {
+            const waiting = this.documents.filter((doc) => !doc.loadStarted);
+            if (waiting.length === 0) {
+                return;
+            }
+            const doc = waiting.includes(this.active) ? this.active : waiting[0];
+            doc.loadStarted = true;
+            this.loadingCount++;
             doc.load().catch((e) => {
                 if (!doc.closed) {
                     console.error(e);
                     this.close(doc);
                     this.onError("Could not open “" + doc.file.name + "”. It may be a folder, or a file that can't be read.");
                 }
+            }).finally(() => {
+                this.loadingCount--;
+                this.loadNext();
             });
-        });
+        }
     }
 
     createTab(doc) {
@@ -121,7 +141,7 @@ class Workspace {
     }
 
     updateTab(doc) {
-        doc.tab.badge.textContent = doc.format ? (doc.format === UnknownFileFormat ? "?" : doc.format.name) : "…";
+        doc.tab.badge.textContent = doc.format ? (doc.isUnknown ? "?" : doc.format.name) : "…";
     }
 
     activate(doc) {

@@ -18,6 +18,7 @@
 const HEX_BYTES_PER_ROW = 16;
 const HEX_ROW_HEIGHT = 20; // matches the line height in main.css
 const HEX_MAX_SCROLL_HEIGHT = 8000000; // browsers limit how tall an element can be
+const HEX_PART_SIZE = 1 << 16; // bytes to load at once
 
 /*
  Displays the raw bytes of a file. Only the visible rows are loaded and rendered. The scroll bar
@@ -25,9 +26,11 @@ const HEX_MAX_SCROLL_HEIGHT = 8000000; // browsers limit how tall an element can
  */
 class HexViewer {
 
-    constructor(reader) {
-        this.reader = reader;
-        this.rowCount = Math.ceil(reader.length() / HEX_BYTES_PER_ROW);
+    constructor(file) {
+        this.file = file;
+        // The part of the file that was loaded last
+        this.part = { start: 0, bytes: new Uint8Array(0) };
+        this.rowCount = Math.ceil(file.size / HEX_BYTES_PER_ROW);
         this.topRow = 0;
 
         this.element = document.createElement("div");
@@ -105,20 +108,41 @@ class HexViewer {
         this.render();
     }
 
-    render() {
-        const offsets = [], hex = [], text = [];
-        const offsetDigits = Math.max(8, this.reader.length().toString(16).length);
-        const endRow = Math.min(this.rowCount, this.topRow + this.visibleRows() + 1);
-        const firstByte = this.topRow * HEX_BYTES_PER_ROW;
-        let bytes;
-        try {
-            bytes = this.reader.bytesAt(firstByte, (endRow - this.topRow) * HEX_BYTES_PER_ROW);
-        } catch (e) {
-            this.columns.forEach((column, i) => {
-                column.textContent = i === 1 ? e.message : "";
-            });
+    // Loads the data around the given position, and then shows it. If the position changes in the
+    // meantime, render() asks for the rest.
+    async loadPart(position) {
+        if (this.isLoading) {
             return;
         }
+        this.isLoading = true;
+        const start = Math.max(0, position - HEX_PART_SIZE / 2);
+        try {
+            const bytes = new Uint8Array(await this.file.slice(start, start + HEX_PART_SIZE).arrayBuffer());
+            if (bytes.length < Math.min(HEX_PART_SIZE, this.file.size - start)) {
+                throw new Error("The file has become shorter.");
+            }
+            this.part = { start, bytes };
+            this.isLoading = false;
+            this.render();
+        } catch (e) {
+            this.isLoading = false;
+            this.columns.forEach((column, i) => {
+                column.textContent = i === 1 ? "The file can't be read. It might have been changed, moved, or deleted." : "";
+            });
+        }
+    }
+
+    render() {
+        const offsets = [], hex = [], text = [];
+        const offsetDigits = Math.max(8, this.file.size.toString(16).length);
+        const endRow = Math.min(this.rowCount, this.topRow + this.visibleRows() + 1);
+        const firstByte = this.topRow * HEX_BYTES_PER_ROW, endByte = Math.min(this.file.size, endRow * HEX_BYTES_PER_ROW);
+        const position = firstByte - this.part.start;
+        if (position < 0 || endByte - this.part.start > this.part.bytes.length) {
+            this.loadPart(firstByte);
+            return;
+        }
+        const bytes = this.part.bytes.subarray(position, endByte - this.part.start);
         for (let row = this.topRow; row < endRow; row++) {
             const start = row * HEX_BYTES_PER_ROW;
             const rowBytes = Array.from(bytes.subarray(start - firstByte, start - firstByte + HEX_BYTES_PER_ROW));

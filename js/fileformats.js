@@ -17,43 +17,60 @@
 
 // A key-value pair in the tree that describes a file's structure. Keys and values are
 // displayed as plain text; use ResultLink or ResultImage as the value for anything richer.
-var ResultNode = function(key, value) {
-    this.key = key !== undefined ? key.toString() : "";
-    if (value instanceof ResultLink || value instanceof ResultImage) {
-        this.value = value;
-    } else {
-        this.value = value !== undefined ? value.toString() : "";
+// These objects are copied from the worker to the page, where they no longer have any methods.
+class ResultNode {
+
+    constructor(key, value) {
+        this.key = key !== undefined ? key.toString() : "";
+        if (value instanceof ResultLink || value instanceof ResultImage) {
+            this.value = value;
+        } else {
+            this.value = value !== undefined ? value.toString() : "";
+        }
+        this.nodes = [];
     }
-    this.nodes = [];
 
-    this.add = function(key, value) {
-        var node = new ResultNode(key, value);
+    add(key, value) {
+        return this.addResult(new ResultNode(key, value));
+    }
+
+    addResult(node) {
         this.nodes.push(node);
         return node;
-    };
+    }
+}
 
-    this.addResult = function(node) {
-        this.nodes.push(node);
-        return node;
-    };
-};
+class ResultLink {
 
-var ResultLink = function(text, url) {
-    this.text = text;
-    this.url = url;
+    constructor(text, url) {
+        this.text = text;
+        this.url = url;
+    }
 
-    this.toString = function() {
+    toString() {
         return this.text;
-    };
-};
+    }
+}
 
-var ResultImage = function(blob) {
-    this.blob = blob;
+class ResultImage {
 
-    this.toString = function() {
+    constructor(blob) {
+        this.blob = blob;
+    }
+
+    toString() {
         return "(image, " + this.blob.size + " bytes)";
-    };
-};
+    }
+}
+
+function wikipediaUrl(title) {
+    return "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_"));
+}
+
+function wikiLinkifyString(str) {
+    const title = str.replace(/\0/g, "").trim();
+    return new ResultLink(title, title.length > 0 ? wikipediaUrl(title) : "");
+}
 
 /*
  Describes a file format. Properties:
@@ -64,7 +81,7 @@ var ResultImage = function(blob) {
  useExtension   True if the format has no reliable signature. Files that nothing else
                 recognizes are then identified by their extension.
  wikiTitle      Title of the Wikipedia article about the format.
- scripts        Files in the js directory that are loaded before calling parse.
+ scripts        Files in the js directory that the worker loads before calling parse.
  detect         function(reader): returns true if the file has this format, or an object
                 with properties that override the ones here, for this file only.
  parse          function(reader): returns a ResultNode with the structure of the file, and
@@ -88,7 +105,7 @@ var FileFormat = function(properties) {
 };
 
 // Scripts for formats that can have Exif, XMP, ICC, or Photoshop metadata, or embedded images
-const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/tiff.js", "formats/metadata.js",
+const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/tiff.js", "formats/xml.js", "formats/metadata.js",
     "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js" ];
 
 // Formats are tested in this order.

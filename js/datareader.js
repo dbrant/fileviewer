@@ -17,7 +17,6 @@
 
 const READER_BLOCK_SIZE = 1 << 17;
 const READER_MAX_BLOCKS = 64;
-const READER_MAX_REQUEST = 1 << 24;
 const READER_MAX_SIZE = 1 << 30;
 
 // How much data a format module should go through at most, if that's not needed to display the
@@ -42,7 +41,8 @@ class MemoryData {
 }
 
 // A file on disk, of which only the parts that are needed are read. The most recent parts are kept
-// in memory, in blocks of the same size.
+// in memory, in blocks of the same size. This works only in a worker, since browsers don't let
+// a page wait for a file.
 class FileData {
 
     constructor(file) {
@@ -83,56 +83,21 @@ class FileData {
     }
 
     read(offset, length) {
-        const result = new Uint8Array(length);
-        for (let position = 0; position < length; position += READER_MAX_REQUEST) {
-            this.request(offset + position, result.subarray(position, position + READER_MAX_REQUEST));
-        }
-        return result;
-    }
-
-    // Fills an array from the file without waiting. Browsers have no function for that, other than
-    // this kind of request, and only as text. This encoding preserves all bytes in the lower half
-    // of each character. The extra character at the start prevents the data from being mistaken
-    // for a byte order mark.
-    request(offset, output) {
-        const url = URL.createObjectURL(new Blob([ "x", this.file.slice(offset, offset + output.length) ]));
-        let text = "";
+        let bytes = null;
         try {
-            const request = new XMLHttpRequest();
-            request.open("GET", url, false);
-            request.overrideMimeType("text/plain; charset=x-user-defined");
-            request.send();
-            text = request.responseText;
+            bytes = new Uint8Array(new FileReaderSync().readAsArrayBuffer(this.file.slice(offset, offset + length)));
         } catch (e) {
             // Has the same consequence as incomplete data.
-        } finally {
-            URL.revokeObjectURL(url);
         }
-        if (text.length !== output.length + 1) {
+        if (!bytes || bytes.length !== length) {
             throw new Error("The file can't be read. It might have been changed, moved, or deleted.");
         }
-        for (let i = 0; i < output.length; i++) {
-            output[i] = text.charCodeAt(i + 1);
-        }
+        return bytes;
     }
 
     slice(offset, length, mimeType) {
         return this.file.slice(offset, offset + length, mimeType);
     }
-}
-
-// Returns a DataReader for a file.
-async function openFileReader(file) {
-    const data = new FileData(file);
-    if (file.size > 0) {
-        try {
-            data.getBlock(0);
-        } catch (e) {
-            // Perhaps the browser doesn't support reading without waiting. If so, load all of it.
-            return new DataReader(new Uint8Array(await file.arrayBuffer()));
-        }
-    }
-    return new DataReader(data);
 }
 
 /*
@@ -567,13 +532,4 @@ function decodeString(bytes, encoding) {
     const result = stringDecoders[encoding].decode(bytes);
     const end = result.indexOf("\0");
     return end >= 0 ? result.substring(0, end) : result;
-}
-
-function wikipediaUrl(title) {
-    return "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_"));
-}
-
-function wikiLinkifyString(str) {
-    const title = str.replace(/\0/g, "").trim();
-    return new ResultLink(title, title.length > 0 ? wikipediaUrl(title) : "");
 }

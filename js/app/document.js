@@ -41,27 +41,6 @@ const DOCUMENT_VIEWS = [
     { name: "hex", label: "Hex" }
 ];
 
-const loadedScripts = new Map();
-
-// Loads a script once, no matter how many files need it.
-function loadScript(url) {
-    if (!loadedScripts.has(url)) {
-        loadedScripts.set(url, new Promise((resolve, reject) => {
-            const script = document.createElement("script");
-            script.src = url;
-            // Makes scripts run in the order in which they are added, since some use others right away.
-            script.async = false;
-            script.onload = resolve;
-            script.onerror = () => {
-                loadedScripts.delete(url);
-                reject(new Error("Could not load " + url));
-            };
-            document.head.append(script);
-        }));
-    }
-    return loadedScripts.get(url);
-}
-
 // An open file, with its content, structure, and raw bytes shown in separate views.
 class FileDocument {
 
@@ -69,6 +48,7 @@ class FileDocument {
     constructor(file, onChange) {
         this.file = file;
         this.onChange = onChange;
+        // Like a FileFormat, but without its functions
         this.format = null;
         this.loading = true;
         this.closed = false;
@@ -115,29 +95,18 @@ class FileDocument {
         this.element.append(bar, this.body);
     }
 
-    // Rejects if the file can't be read. Problems with its contents are shown as warnings.
+    // Rejects if the file can't be read, or is closed in the meantime. Problems with its contents
+    // are shown as warnings.
     async load() {
-        const reader = await openFileReader(this.file);
-        this.format = detectFileFormat(reader, this.file.name);
+        this.client = new FileWorkerClient();
+        this.format = await this.client.open(this.file);
+        this.onChange();
+        const parsed = await this.client.parse();
+        this.format = parsed.format;
         this.onChange();
 
-        let structure = null;
-        try {
-            await Promise.all(this.format.scripts.map((script) => loadScript("js/" + script)));
-            // Parsing can block the page for a while, so let it update first.
-            await new Promise((resolve) => setTimeout(resolve));
-            if (this.format.parse) {
-                structure = this.format.parse(reader);
-                if (reader.formatDetails) {
-                    this.format = Object.assign(Object.create(this.format), reader.formatDetails);
-                    this.onChange();
-                }
-            }
-        } catch (e) {
-            reader.addWarning(e);
-        }
-
-        const contentViewer = this.closed ? null : await this.createContentViewer(reader);
+        const problems = [];
+        const contentViewer = await this.createContentViewer(parsed, problems);
         if (this.closed) {
             if (contentViewer) {
                 contentViewer.destroy();
@@ -150,51 +119,64 @@ class FileDocument {
         } else {
             this.viewButtons.content.title = "This file can't be displayed. See its structure instead.";
         }
-        const structureViewer = new StructureViewer(this.file, this.format, structure, reader.warnings);
-        this.addView("structure", structureViewer);
-        this.addView("hex", new HexViewer(reader));
+        this.addView("structure", new StructureViewer(this.file, this.format, parsed.structure, this.client.warnings.concat(problems)));
+        this.addView("hex", new HexViewer(this.file));
+        if (!contentViewer || !(contentViewer.pageCount > 1)) {
+            // Nothing else is needed from the worker.
+            this.client.close();
+        }
 
         this.loading = false;
         this.placeholder.remove();
         if (contentViewer) {
             this.showView("content");
         } else {
-            this.showView(this.format === UnknownFileFormat && this.file.size > 0 ? "hex" : "structure");
+            this.showView(this.isUnknown && this.file.size > 0 ? "hex" : "structure");
         }
     }
 
-    // Tries everything that could be displayed for the file, in order of preference.
-    async createContentViewer(reader) {
+    get isUnknown() {
+        return this.format.name === UnknownFileFormat.name;
+    }
+
+    // Tries everything that could be displayed for the file, in order of preference. Adds messages
+    // for the user to the list of problems.
+    async createContentViewer({ content: ownContent, getFallbackContent, embeddedPreview }, problems) {
         const candidates = [];
-        if (reader.content) {
-            candidates.push(reader.content);
+        if (ownContent) {
+            candidates.push(ownContent);
         }
         if (this.format.native) {
             candidates.push({
                 type: this.format.native,
                 blob: this.file.slice(0, this.file.size, this.format.mimeType),
-                cover: reader.embeddedPreview
+                cover: embeddedPreview
             });
         }
-        if (reader.fallbackContent) {
-            candidates.push(reader.fallbackContent);
+        if (getFallbackContent) {
+            candidates.push(getFallbackContent);
         }
-        if (reader.embeddedPreview) {
-            candidates.push({ type: "image", blob: reader.embeddedPreview, isEmbeddedPreview: true });
+        if (embeddedPreview) {
+            candidates.push({ type: "image", blob: embeddedPreview, isEmbeddedPreview: true });
         }
 
         for (const candidate of candidates) {
+            if (this.closed) {
+                return null;
+            }
             let content = candidate, viewer = null;
             try {
                 if (typeof candidate === "function") {
-                    content = candidate();
+                    content = await candidate();
                 }
                 viewer = new ContentViewers[content.type]();
                 await viewer.load(content);
             } catch (e) {
-                console.log("Could not display " + this.file.name + ": " + e);
-                if (candidate === reader.content || typeof candidate === "function") {
-                    reader.addWarning("The content can't be displayed: " + (e.message || e));
+                if (!this.closed) {
+                    console.log("Could not display " + this.file.name + ": " + e);
+                }
+                if (candidate === ownContent || typeof candidate === "function") {
+                    problems.push("The content can't be displayed: " + (e.message || e));
                 }
                 if (viewer) {
                     viewer.destroy();
@@ -205,7 +187,7 @@ class FileDocument {
             return viewer;
         }
         if (candidates.length > 0) {
-            reader.addWarning("This browser can't display this file. Either it doesn't support the format, or the file is damaged.");
+            problems.push("This browser can't display this file. Either it doesn't support the format, or the file is damaged.");
         }
         return null;
     }
@@ -269,6 +251,9 @@ class FileDocument {
     destroy() {
         this.closed = true;
         this.onChange = () => {};
+        if (this.client) {
+            this.client.close();
+        }
         Object.values(this.viewers).forEach((viewer) => viewer.destroy());
         this.element.remove();
     }

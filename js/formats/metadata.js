@@ -177,14 +177,18 @@ function addXmp(node, bytes) {
     const text = decodeString(bytes, bytes[0] === 0xFE && bytes[1] === 0xFF ? "utf-16be" : bytes[0] === 0xFF && bytes[1] === 0xFE ? "utf-16le" : "utf-8");
     const xmp = node.add("XMP metadata", bytes.length + " bytes");
     const start = text.indexOf("<"), end = text.lastIndexOf(">");
-    const xml = new DOMParser().parseFromString(text.substring(start, end + 1), "application/xml");
-    const rdf = xml.getElementsByTagNameNS("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "RDF")[0];
-    if (!rdf || xml.getElementsByTagName("parsererror").length > 0) {
+    let rdf = null;
+    try {
+        rdf = parseXml(text.substring(start, end + 1)).find((element) => element.name === "rdf:RDF");
+    } catch (e) {
+        // Show it as text.
+    }
+    if (!rdf) {
         xmp.add("Text", text);
         return;
     }
 
-    const isRdf = (item) => item.prefix === "rdf" || item.prefix === "xmlns" || item.prefix === "xml" || item.name === "xmlns";
+    const isRdf = (item) => /^(rdf|xmlns|xml):|^xmlns$/.test(item.name);
     const addAttributes = (parent, element) => {
         for (const attribute of element.attributes) {
             if (!isRdf(attribute)) {
@@ -194,27 +198,26 @@ function addXmp(node, bytes) {
     };
     const addProperty = (parent, element) => {
         // The layers of RDF elements around lists and structures are of no interest.
-        let children = Array.from(element.children);
-        while (children.length === 1 && /^rdf:(Seq|Bag|Alt|Description)$/.test(children[0].nodeName)) {
-            element = children[0];
-            children = Array.from(element.children);
+        while (element.children.length === 1 && /^rdf:(Seq|Bag|Alt|Description)$/.test(element.children[0].name)) {
+            element = element.children[0];
         }
+        const { children } = element;
         const resource = element.getAttribute("rdf:resource");
         const isSimple = children.length === 0;
-        const child = parent.add(parent.lastName || element.nodeName, isSimple ? (element.textContent.trim() || resource || "") : "");
+        const child = parent.add(element.name, isSimple ? (element.text.trim() || resource || "") : "");
         return { child, element, children };
     };
     const addAll = (parent, element, depth) => {
         addAttributes(parent, element);
         for (const property of element.children) {
-            const name = property.nodeName === "rdf:li" ? "Item" : property.nodeName;
+            const name = property.name === "rdf:li" ? "Item" : property.name;
             const { child, element: inner, children } = addProperty(parent, property);
             child.key = name;
             if (depth < 16) {
                 if (children.length === 0) {
                     addAttributes(child, inner);
-                } else if (children.every((item) => item.nodeName === "rdf:li" && item.children.length === 0 && item.textContent.trim() !== "")) {
-                    child.value = children.map((item) => item.textContent.trim()).join("; ");
+                } else if (children.every((item) => item.name === "rdf:li" && item.children.length === 0 && item.text.trim() !== "")) {
+                    child.value = children.map((item) => item.text.trim()).join("; ");
                 } else {
                     addAll(child, inner, depth + 1);
                 }

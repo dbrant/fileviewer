@@ -16,7 +16,13 @@ Available at http://dbrant.github.io/fileviewer/
 
 ## Running it
 
-There is nothing to build or install, and there are no dependencies. Open `index.html` in a browser, or put the files on any web server.
+There is nothing to build or install, and there are no dependencies. But the files have to come from a web server, because browsers don't allow background workers on pages that are opened directly from disk (`file://`). Any server will do. If you have Python, run this in the project's directory:
+
+```
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open http://127.0.0.1:8000/ in a browser. The option `--bind` makes the site available only to your own computer.
 
 ## Current support
 
@@ -39,14 +45,17 @@ Images are decoded by the browser if it supports the format, and by our own code
 ## How it's organized
 
 - `js/fileformats.js` contains the list of formats, and detects the format of a file.
+- `js/fileWorker.js` is the background worker that detects, parses, and decodes a file. Every open file has its own.
 - `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data from a file or from memory.
 - `js/formatting.js` contains functions that turn values into text, such as dates, durations, and flags.
 - `js/codecs/` contains decoders that are used by several formats: Deflate, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion and color filter interpolation. The larger decoders for a single format, such as DirectX textures and ART, are also here.
-- `js/formats/` contains the modules that parse each format. They are loaded only when needed. Of these, `metadata.js` describes the kinds of metadata that many formats have in common (XMP, ICC profiles, and IPTC), and parses embedded images. `tiff.js` does the same for Exif.
+- `js/formats/` contains the modules that parse each format. They are loaded only when needed. Of these, `metadata.js` describes the kinds of metadata that many formats have in common (XMP, ICC profiles, and IPTC), and parses embedded images. `tiff.js` does the same for Exif, and `xml.js` parses XML.
 - `js/viewers/` contains the viewers that display content of a certain type, such as images or text.
-- `js/app/` contains the application itself: menus, tabs, and settings.
+- `js/app/` contains the application itself: menus, tabs, and settings. `fileWorkerClient.js` is what it uses to communicate with the workers.
 
-These are classic scripts rather than ES modules, because browsers don't load modules from local files. This means that top-level names are shared between all scripts, so start the names in a format module with the name of the format.
+Everything that depends on the size or complexity of a file happens in its worker, so that the page stays responsive. This includes the format modules and codecs, so these can't use the `document`, or anything else that exists only in a page. The page gets the results: the structure, the content, and the pixels of each page of an image when it's shown. Closing a file stops its worker.
+
+These are classic scripts rather than ES modules. This means that top-level names are shared between all scripts, so start the names in a format module with the name of the format.
 
 ## Adding a format
 
@@ -99,7 +108,7 @@ It can also call these methods of the reader:
 - `setContent(content)` provides something to display. The types are:
     - `{ type: "bitmap", imageData }` for decoded pixels.
     - `{ type: "image", blob }` for an image that the browser can decode, including SVG. A format that is converted to vector graphics can use this.
-    - `{ type: "bitmap", pageCount, getPage }` or `{ type: "image", pageCount, getPage }` for several pages or frames, where `getPage(index)` returns the pixels or the blob of a page. Pages can also have names and durations. See `js/viewers/imageViewer.js` for all of the options.
+    - `{ type: "bitmap", pageCount, getPage }` or `{ type: "image", pageCount, getPage }` for several pages or frames, where `getPage(index)` returns the pixels or the blob of a page. The function can take its time, or return a promise. Pages can also have names and durations. See `js/viewers/imageViewer.js` for all of the options.
     - `{ type: "text", text }` for plain text.
     - `{ type: "audio", blob }` and `{ type: "video", blob }` for media that the browser can play.
 - `setFallbackContent(callback)` provides a function that returns the content, to call only if the browser can't display the file by itself.
