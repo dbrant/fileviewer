@@ -145,6 +145,7 @@ const TIFF_TAGS = {
     34264: "Model transformation",
     34377: "Photoshop image resources",
     34665: "Exif IFD",
+    34310: "Leaf data",
     34675: "ICC profile",
     34732: "Image layer",
     34735: "GeoTIFF key directory",
@@ -575,10 +576,39 @@ const TIFF_PANASONIC_TAGS = {
     66: "Film mode", 81: "Lens type", 82: "Lens serial number", 83: "Accessory type", 3584: "PrintIM data", 32768: "Maker note version"
 };
 
+// Used in the main directory of raw files, in place of the usual tags
+const TIFF_PANASONIC_RAW_TAGS = {
+    1: "Raw version", 2: "Sensor width", 3: "Sensor height", 4: "Sensor top border", 5: "Sensor left border", 6: "Sensor bottom border", 7: "Sensor right border",
+    8: "Samples per pixel", 9: "Color filter pattern", 10: "Bits per sample", 11: "Compression", 14: "Linearity limit, red", 15: "Linearity limit, green",
+    16: "Linearity limit, blue", 17: "Red balance", 18: "Blue balance", 23: "ISO speed", 24: "High ISO multiplier, red", 25: "High ISO multiplier, green",
+    26: "High ISO multiplier, blue", 27: "Noise reduction parameters", 28: "Black level, red", 29: "Black level, green", 30: "Black level, blue",
+    36: "White balance, red", 37: "White balance, green", 38: "White balance, blue", 39: "White balance info", 45: "Raw format", 46: "Preview image",
+    47: "Crop top", 48: "Crop left", 49: "Crop bottom", 50: "Crop right"
+};
+
+// Many Leica cameras are made by Panasonic. The others have only a few tags, with higher numbers.
+const TIFF_LEICA_TAGS = Object.assign({ 0x300: "Preview image", 0x303: "Lens type" }, TIFF_PANASONIC_TAGS);
+
 const TIFF_OLYMPUS_TAGS = {
     0: "Maker note version", 256: "Thumbnail image", 512: "Special mode", 513: "Quality", 514: "Macro", 515: "Black and white mode", 516: "Digital zoom",
     517: "Focal plane diagonal", 519: "Camera type", 520: "Picture info", 521: "Camera ID", 768: "Pre-capture frames", 3584: "PrintIM data",
     8208: "Equipment", 8224: "Camera settings", 8240: "Raw development", 8256: "Image processing", 8272: "Focus info", 12288: "Raw info"
+};
+
+const TIFF_OLYMPUS_SETTINGS_TAGS = {
+    0: "Version", 0x100: "Preview image valid", 0x101: "Preview image position", 0x102: "Preview image size", 0x200: "Exposure mode", 0x201: "AE lock",
+    0x202: "Metering mode", 0x203: "Exposure shift", 0x300: "Macro mode", 0x301: "Focus mode", 0x302: "Focus process", 0x303: "AF search", 0x304: "AF areas",
+    0x400: "Flash mode", 0x401: "Flash exposure compensation", 0x500: "White balance", 0x501: "White balance temperature", 0x502: "White balance bracket",
+    0x503: "Custom saturation", 0x504: "Modified saturation", 0x505: "Contrast", 0x506: "Sharpness", 0x507: "Color space", 0x509: "Scene mode",
+    0x50A: "Noise reduction", 0x50B: "Distortion correction", 0x50C: "Shading compensation", 0x50F: "Gradation", 0x520: "Picture mode", 0x600: "Drive mode",
+    0x601: "Panorama mode", 0x603: "Image quality", 0x604: "Image stabilization"
+};
+
+const TIFF_MINOLTA_TAGS = {
+    0: "Maker note version", 1: "Camera settings", 3: "Camera settings", 0x18: "Image stabilization", 0x40: "Compressed image size", 0x81: "Preview image",
+    0x88: "Preview image position", 0x89: "Preview image size", 0x100: "Scene mode", 0x101: "Color mode", 0x102: "Quality", 0x103: "Image size",
+    0x104: "Flash exposure compensation", 0x105: "Teleconverter", 0x107: "Image stabilization", 0x10A: "Zone matching", 0x10B: "Color temperature",
+    0x10C: "Lens type", 0xE00: "PrintIM data"
 };
 
 const TIFF_SONY_TAGS = {

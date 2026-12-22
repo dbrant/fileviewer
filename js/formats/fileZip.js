@@ -83,6 +83,9 @@ function parseZip(reader) {
         const type = ZIP_FILE_TYPES.find((item) => item.files ? item.files.every(hasFile) : mimeType.includes(item.mimeType));
         results.add("File type", type ? type.type : "Standard ZIP file");
         results.add("File extension", type ? type.extension : "ZIP");
+        if (type) {
+            reader.setFormatDetails({ name: type.extension, description: type.type + "." });
+        }
         if (mimeType) {
             results.add("MIME type", mimeType);
         }

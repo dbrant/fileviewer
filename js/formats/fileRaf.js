@@ -50,7 +50,9 @@ function parseRaf(reader) {
             }
         }
         if (jpeg.length > 0) {
-            const blob = addEmbeddedImage(jpeg.node, "JPEG image", reader, jpeg.offset, jpeg.length);
+            const previews = new PreviewFinder(reader);
+            previews.addImage(jpeg.node, "JPEG image", jpeg.offset, jpeg.length);
+            const blob = previews.getBlob();
             if (blob) {
                 reader.setEmbeddedPreview(blob);
             }

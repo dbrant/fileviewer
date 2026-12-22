@@ -22,6 +22,9 @@ const OLE_MAX_DEPTH = 32;
 // Formats that can be recognized by the names of the streams, or by the identifier of the
 // program in the root entry
 const OLE_FILE_TYPES = [
+    { type: "FlashPix image", extension: "FPX", names: [ "\x05Image Contents" ], addContent: (node, file, reader) => fpxAddImages(node, file, reader) },
+    { type: "Microsoft Fax document", extension: "AWD", names: [ "Documents", "Persistent Information" ],
+        addContent: (node, file, reader) => awdAddDocuments(node, file, reader) },
     { type: "Microsoft Word (2003 and older) document", extension: "DOC", names: [ "WordDocument" ] },
     { type: "Microsoft Excel (2003 and older) spreadsheet", extension: "XLS", names: [ "Workbook" ] },
     { type: "Microsoft Excel 5.0 or 95 spreadsheet", extension: "XLS", names: [ "Book" ] },
@@ -41,7 +44,6 @@ const OLE_FILE_TYPES = [
     { type: "Microsoft Works document", extension: "WPS", names: [ "CONTENTS" ] },
     { type: "Adobe Captivate document", extension: "CP", names: [ "Data", "Audio" ] },
     { type: "3ds Max scene", extension: "MAX", names: [ "Scene" ] },
-    { type: "FlashPix image", extension: "FPX", classId: /^56616[0-9A-F]00-C154-11CE-8553-00AA00A1F95B/ },
     { type: "Quattro Pro workbook", extension: "QPW", names: [ "NativeContent_MAIN" ] },
     { type: "WordPerfect Office document", extension: "WPD", names: [ "PerfectOffice_MAIN" ] },
     { type: "SolidWorks document", extension: "SLDPRT", names: [ "ISolidWorksInformation" ] },
@@ -76,6 +78,9 @@ function parseOle(reader) {
         results.add("File extension", type ? type.extension : "OLE");
         results.add("Version", file.version);
         results.add("Sector size", file.sectorSize + " bytes");
+        if (type) {
+            reader.setFormatDetails({ name: type.extension, description: type.type + "." });
+        }
 
         [ [ "\x05SummaryInformation", "Summary", OLE_SUMMARY_NAMES ], [ "\x05DocumentSummaryInformation", "Document summary", OLE_DOCUMENT_SUMMARY_NAMES ] ].forEach(([ name, label, properties ]) => {
             const entry = file.root.children.find((child) => child.name === name && child.type === OLE_STREAM);
@@ -87,6 +92,13 @@ function parseOle(reader) {
                 }
             }
         });
+        if (type && type.addContent) {
+            try {
+                type.addContent(results, file, reader);
+            } catch (e) {
+                reader.addWarning("Error while reading " + type.type + ": " + e);
+            }
+        }
         oleDescribeEntries(results.add("Contents"), file.root, reader, 0);
     } catch (e) {
         reader.addWarning("Error while reading OLE: " + e);
@@ -311,7 +323,7 @@ function oleReadPropertyNames(reader, position, encoding, isWide) {
 function oleReadPropertyValue(reader, position, encoding) {
     const type = reader.uintLeAt(position), start = position + 4;
     if (type & 0x1000) {
-        // A list of values. Only lists of strings are common.
+        // A list of values
         const count = reader.uintLeAt(start), values = [];
         const itemType = type & 0xFFF;
         let p = start + 4;
@@ -324,11 +336,17 @@ function oleReadPropertyValue(reader, position, encoding) {
                 values.push(oleReadPropertyValue(reader, p, encoding));
                 const size = [ 30, 31 ].includes(reader.uintLeAt(p)) ? 4 + reader.uintLeAt(p + 4) : 4;
                 p += 4 + size;
+            } else if (itemType === 2 || itemType === 18) {
+                values.push(reader.ushortLeAt(p));
+                p += 2;
+            } else if (itemType === 3 || itemType === 19) {
+                values.push(reader.uintLeAt(p));
+                p += 4;
             } else {
                 return count + " values";
             }
         }
-        return values.join("; ");
+        return values.join(itemType < 30 && itemType !== 12 ? ", " : "; ");
     }
     switch (type) {
         case 0: case 1: return "";

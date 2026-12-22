@@ -49,6 +49,8 @@ function loadScript(url) {
         loadedScripts.set(url, new Promise((resolve, reject) => {
             const script = document.createElement("script");
             script.src = url;
+            // Makes scripts run in the order in which they are added, since some use others right away.
+            script.async = false;
             script.onload = resolve;
             script.onerror = () => {
                 loadedScripts.delete(url);
@@ -126,6 +128,10 @@ class FileDocument {
             await new Promise((resolve) => setTimeout(resolve));
             if (this.format.parse) {
                 structure = this.format.parse(reader);
+                if (reader.formatDetails) {
+                    this.format = Object.assign(Object.create(this.format), reader.formatDetails);
+                    this.onChange();
+                }
             }
         } catch (e) {
             reader.addWarning(e);

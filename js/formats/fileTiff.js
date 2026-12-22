@@ -15,14 +15,39 @@
  limitations under the License.
  */
 
+// Names of the raw formats of camera makers. They have no signature that sets them apart from
+// other TIFF files.
+const TIFF_RAW_FORMATS = [
+    { make: /^nikon/i, name: "NEF", description: "Nikon raw image." },
+    { make: /^sony/i, name: "ARW", description: "Sony raw image." },
+    { make: /^(pentax|ricoh)/i, name: "PEF", description: "Pentax raw image." },
+    { make: /^samsung/i, name: "SRW", description: "Samsung raw image." },
+    { make: /kodak/i, name: "KDC", description: "Kodak raw image." },
+    { make: /^leaf/i, name: "MOS", description: "Leaf raw image." },
+    { make: /^hasselblad/i, name: "3FR", description: "Hasselblad raw image." },
+    { make: /^epson/i, name: "ERF", description: "Epson raw image." },
+    { make: /^mamiya/i, name: "MEF", description: "Mamiya raw image." },
+    { make: /^phase one/i, name: "IIQ", description: "Phase One raw image." },
+    { make: /^canon/i, name: "CR2", description: "Canon raw image." },
+    { make: /^olympus/i, name: "ORF", description: "Olympus raw image." },
+    { make: /^(panasonic|leica)/i, name: "RW2", description: "Panasonic raw image." }
+];
+
 function parseTiff(reader) {
     const results = new ResultNode("TIFF structure");
     try {
         const { tiff, directories, preview } = addTiffStructure(results, reader, 0);
+        const isRaw = tiffIsCameraRaw(tiff, directories);
+        if (isRaw && tiff.magic === 42) {
+            const make = tiff.getText(directories[0].entries.get(271));
+            const format = directories[0].entries.has(50706) ? { name: "DNG", description: "Digital Negative raw image." }
+                : TIFF_RAW_FORMATS.find((item) => item.make.test(make)) || { name: "RAW", description: "Camera raw image." };
+            reader.setFormatDetails({ name: format.name, description: format.description, wikiTitle: "Raw image format", native: null });
+        }
         if (preview) {
             reader.setEmbeddedPreview(preview);
         }
-        const pages = tiffFindPages(tiff, directories, !!preview);
+        const pages = isRaw && preview ? [] : tiffFindPages(tiff, directories, !!preview);
         if (pages.length > 0) {
             reader.setContent({
                 type: "bitmap",
@@ -35,6 +60,27 @@ function parseTiff(reader) {
         reader.addWarning("Error while reading TIFF: " + e);
     }
     return results;
+}
+
+// Tells whether a file is from a camera, with data from its sensor instead of an actual image.
+function tiffIsCameraRaw(tiff, directories) {
+    if (directories.length === 0) {
+        return false;
+    }
+    const first = directories[0];
+    // The variants for raw images have different numbers after the byte order.
+    if ((tiff.magic !== 42 && tiff.magic !== 43) || tiff.reader.matches(8, "CR")
+        // Tags of Leaf, Kodak, and DNG files
+        || [ 34310, 65024, 50706, 50740 ].some((tag) => first.entries.has(tag))) {
+        return true;
+    }
+    // Some of Sony's files present the data as an image with an unusual number of bits.
+    const bits = tiff.getNumbers(first.entries.get(258), 10);
+    if (first.entries.has(271) && bits.length > 0 && bits.every((b) => b >= 10 && b <= 14)) {
+        return true;
+    }
+    const hasSensorData = (list) => list.some((directory) => tiff.isSensorData(directory) || hasSensorData(directory.children || []));
+    return hasSensorData(directories);
 }
 
 // Finds the images that are worth displaying. Reduced-size versions of other images are left

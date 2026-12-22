@@ -158,6 +158,7 @@ class DataReader {
         this.content = null;
         this.fallbackContent = null;
         this.embeddedPreview = null;
+        this.formatDetails = null;
         this.warnings = [];
     }
 
@@ -181,6 +182,12 @@ class DataReader {
     // if the file itself can't be.
     setEmbeddedPreview(blob) {
         this.embeddedPreview = blob;
+    }
+
+    // Tells which format the file really has, if that takes more than looking at its first few
+    // bytes. The details are properties of FileFormat, such as name and description.
+    setFormatDetails(details) {
+        this.formatDetails = details;
     }
 
     // Reports a problem to the user.

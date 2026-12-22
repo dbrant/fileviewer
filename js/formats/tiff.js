@@ -52,6 +52,7 @@ class TiffStructure {
         this.littleEndian = order === "II";
         this.magic = this.ushortAt(this.origin + 2);
         this.isBig = this.magic === 43;
+        this.isPanasonicRaw = this.magic === 85;
         this.firstDirectory = this.isBig ? this.ulongAt(this.origin + 8) : this.uintAt(this.origin + 4);
     }
 
@@ -144,6 +145,12 @@ class TiffStructure {
         return values.length > 0 ? values[0] : defaultValue;
     }
 
+    // Tells whether a directory has data from a camera's sensor, which isn't an image yet. Its
+    // color space is "color filter array" or "linear raw", or it has a filter pattern.
+    isSensorData(directory) {
+        return [ 32803, 34892 ].includes(this.getNumber(directory, 262, 0)) || directory.entries.has(33422);
+    }
+
     getBytes(entry) {
         return entry ? this.reader.bytesAt(entry.position, entry.size) : null;
     }
@@ -170,13 +177,15 @@ function decodeText(bytes) {
  names          Names of the tags in the top-level directories.
  isExif         True for Exif metadata, in which the second directory is for the thumbnail.
 
+ previews       PreviewFinder to add images to. The default is a new one.
+
  Returns { tiff, directories, preview }, where the preview is the largest JPEG image that was
  found, or null.
  */
 function addTiffStructure(node, reader, origin, options) {
     options = options || {};
     const tiff = new TiffStructure(reader, { origin });
-    const describer = new TiffDescriber(tiff);
+    const describer = new TiffDescriber(tiff, options.previews);
     node.add("Byte order", tiff.littleEndian ? "Little-endian" : "Big-endian");
     if (tiff.isBig) {
         node.add("Variant", "BigTIFF");
@@ -194,14 +203,17 @@ function addTiffStructure(node, reader, origin, options) {
     if (directories.length === 0) {
         reader.addWarning("The TIFF data has no valid directories.");
     }
-    return { tiff, directories, preview: describer.preview };
+    if (directories.length > 0 && !options.isExif && !options.names) {
+        describer.previews.orientation = tiff.getNumber(directories[0], 274, 0);
+    }
+    return { tiff, directories, preview: describer.previews.getBlob() };
 }
 
 class TiffDescriber {
 
-    constructor(tiff) {
+    constructor(tiff, previews) {
         this.tiff = tiff;
-        this.preview = null;
+        this.previews = previews || new PreviewFinder(tiff.reader);
         this.visited = new Set();
     }
 
@@ -215,11 +227,17 @@ class TiffDescriber {
             this.make = this.tiff.getText(directory.entries.get(271));
         }
         for (const entry of directory.entries.values()) {
-            const label = "[0x" + entry.tag.toString(16).toUpperCase() + "] " + (names[entry.tag] || "Unknown tag");
+            const rawName = this.tiff.isPanasonicRaw && names === TIFF_TAGS ? TIFF_PANASONIC_RAW_TAGS[entry.tag] : null;
+            const label = "[0x" + entry.tag.toString(16).toUpperCase() + "] " + (rawName || names[entry.tag] || "Unknown tag");
             const child = node.add(label);
             try {
-                if (names !== TIFF_TAGS || !this.addSpecialValue(child, entry, directory, depth)) {
+                const canRepair = names === TIFF_MINOLTA_TAGS;
+                // Tag 347 has only the tables that are shared by the parts of a JPEG image.
+                if (entry.type === TIFF_TYPE_UNDEFINED && entry.size > 100 && entry.tag !== 347 && this.previews.addImage(child, "JPEG image", entry.position, entry.size, canRepair)) {
+                    child.value = entry.size + " bytes";
+                } else if (names !== TIFF_TAGS || rawName || !this.addSpecialValue(child, entry, directory, depth)) {
                     child.value = this.describeValue(entry, names);
+                    this.addMakerNoteDirectory(child, entry, names, depth);
                 }
             } catch (e) {
                 reader.addWarning("Error while reading TIFF tag " + entry.tag + ": " + e);
@@ -230,6 +248,10 @@ class TiffDescriber {
                 this.addMapLinks(node, directory);
             } else if (names === TIFF_TAGS) {
                 this.addJpegImage(node, directory);
+            } else if (names === TIFF_OLYMPUS_SETTINGS_TAGS) {
+                this.addMakerNotePreview(node, directory, 0x101);
+            } else if (names === TIFF_MINOLTA_TAGS) {
+                this.addMakerNotePreview(node, directory, 0x88, true);
             }
         } catch (e) {
             reader.addWarning("Error while reading TIFF directory: " + e);
@@ -268,6 +290,10 @@ class TiffDescriber {
             case 34377:
                 node.value = size + " bytes";
                 addPsdImageResources(node, tiff.reader, entry.position, size);
+                return true;
+            case 34310:
+                node.value = size + " bytes";
+                this.addLeafPackets(node, entry.position, entry.position + size, 0);
                 return true;
             case 34675:
                 addIccProfile(node, bytes);
@@ -398,6 +424,14 @@ class TiffDescriber {
             origin = start;
             bigEndian = order(8);
             offset = 12;
+        } else if (reader.matches(start, "OM SYSTEM\0")) {
+            names = TIFF_OLYMPUS_TAGS;
+            origin = start;
+            bigEndian = order(12);
+            offset = 16;
+        } else if (reader.matches(start, "LEICA\0")) {
+            names = TIFF_LEICA_TAGS;
+            offset = 8;
         } else if (reader.matches(start, "OLYMP\0")) {
             names = TIFF_OLYMPUS_TAGS;
             offset = 8;
@@ -416,15 +450,64 @@ class TiffDescriber {
             names = TIFF_CANON_TAGS;
         } else if (/^nikon/i.test(make)) {
             names = TIFF_NIKON_TAGS;
+        } else if (/minolta/i.test(make)) {
+            names = TIFF_MINOLTA_TAGS;
         } else {
             return;
         }
         const tiff = new TiffStructure(reader, { origin, bigEndian });
         const makerNote = tiff.readDirectory(start + offset - origin);
         if (makerNote) {
-            const describer = new TiffDescriber(tiff);
+            const describer = new TiffDescriber(tiff, this.previews);
             describer.visited = this.visited;
             describer.addDirectory(node, makerNote, names, depth + 1);
+        }
+    }
+
+    // Adds a directory that a tag in a maker note refers to. It can also be the tag's value itself.
+    addMakerNoteDirectory(node, entry, parentNames, depth) {
+        const names = parentNames === TIFF_NIKON_TAGS && entry.tag === 0x11 ? TIFF_TAGS
+            : parentNames !== TIFF_OLYMPUS_TAGS ? null
+            : entry.tag === 0x2020 ? TIFF_OLYMPUS_SETTINGS_TAGS
+            : [ 0x2010, 0x2030, 0x2040, 0x2050 ].includes(entry.tag) ? {} : null;
+        if (!names) {
+            return;
+        }
+        const { tiff } = this;
+        const isInline = entry.type === TIFF_TYPE_UNDEFINED;
+        if (!isInline && ![ 4, 13 ].includes(entry.type)) {
+            return;
+        }
+        const directory = tiff.readDirectory(isInline ? entry.position - tiff.origin : tiff.getNumbers(entry, 1)[0]);
+        if (directory) {
+            node.value = "";
+            this.addDirectory(node, directory, names, depth + 1);
+        }
+    }
+
+    // Adds an image given by a tag with its position, followed by one with its size.
+    addMakerNotePreview(node, directory, tag, canRepair) {
+        const { tiff } = this;
+        const offset = tiff.getNumber(directory, tag, 0);
+        if (offset > 0) {
+            this.previews.addImage(node, "Preview image", tiff.origin + offset, tiff.getNumber(directory, tag + 1, 0), canRepair);
+        }
+    }
+
+    // Leaf cameras store their settings as a series of named values.
+    addLeafPackets(node, position, end, depth) {
+        const { reader } = this.tiff;
+        while (position + 52 <= end && reader.matches(position, "PKTS")) {
+            const name = reader.getAsciiStringAt(position + 8, 40).replace(/\0[^]*/, "");
+            const start = position + 52, size = Math.min(reader.uintBeAt(position + 48), end - start);
+            const child = node.add(name, size + " bytes");
+            if (reader.matches(start, "PKTS") && depth < TIFF_MAX_DEPTH) {
+                this.addLeafPackets(child, start, start + size, depth + 1);
+            } else if (!this.previews.addImage(child, "JPEG image", start, size) && size < 1000) {
+                const text = reader.getAsciiStringAt(start, size).replace(/\0+$/, "");
+                child.value = /^[\x20-\x7E\s]*$/.test(text) ? text : formatHexBytes(reader.bytesAt(start, size), TIFF_MAX_VALUES_SHOWN);
+            }
+            position = start + size;
         }
     }
 
@@ -455,23 +538,20 @@ class TiffDescriber {
         const { tiff } = this;
         const { entries } = directory;
         let offset = tiff.getNumber(directory, 513, 0), length = tiff.getNumber(directory, 514, 0);
-        if (offset === 0 && [ 6, 7, 34892 ].includes(tiff.getNumber(directory, 259, 0)) && entries.has(273) && entries.get(273).count === 1) {
-            offset = tiff.getNumber(directory, 273, 0);
-            length = tiff.getNumber(directory, 279, 0);
-        }
-        // The preview image of Panasonic raw files
-        if (entries.has(0x2E) && entries.get(0x2E).size > 1000) {
-            offset = entries.get(0x2E).position - tiff.origin;
-            length = entries.get(0x2E).size;
+        // The image can also be in the usual place, if it's not divided into parts.
+        const [ offsetTag, sizeTag ] = entries.has(273) ? [ 273, 279 ] : [ 324, 325 ];
+        if (offset === 0 && entries.has(offsetTag) && entries.get(offsetTag).count === 1) {
+            offset = tiff.getNumber(directory, offsetTag, 0);
+            length = tiff.getNumber(directory, sizeTag, 0);
         }
         const position = tiff.origin + offset;
-        if (offset === 0 || length === 0 || !tiff.reader.matches(position, [ 0xFF, 0xD8, 0xFF ])) {
+        if (offset === 0 || !tiff.reader.matches(position, [ 0xFF, 0xD8, 0xFF ])) {
             return;
         }
-        const blob = addEmbeddedImage(node, "JPEG image", tiff.reader, position, length);
-        // Browsers can't display the lossless JPEG images that some raw files contain.
-        if (tiff.getNumber(directory, 262, 6) < 32768 && blob && (!this.preview || blob.size > this.preview.size)) {
-            this.preview = blob;
+        if (tiff.isSensorData(directory) && !entries.has(513)) {
+            addEmbeddedImage(node, "JPEG image", tiff.reader, position, length);
+        } else {
+            this.previews.addImage(node, "JPEG image", position, length);
         }
     }
 }

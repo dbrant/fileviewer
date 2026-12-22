@@ -20,7 +20,7 @@ There is nothing to build or install, and there are no dependencies. Open `index
 
 ## Current support
 
-The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, OLE, RAR, and ZIP. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras.
+The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, RAR, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
 
 Images are decoded by the browser if it supports the format, and by our own code otherwise. These features aren't supported yet:
 
@@ -30,13 +30,18 @@ Images are decoded by the browser if it supports the format, and by our own code
 - DICOM: images that are compressed as MPEG video.
 - GIF, PNG, WebP, and AVIF: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.
 - HEIF: only the main image is shown, if the browser supports the format at all.
+- IFF: animations (ANIM) show only the frames that are complete images. Sounds (8SVX) aren't played, and AIFF sounds only if the browser supports them.
+- FITS: tables are described, but their rows aren't shown.
+- CINE: JPEG compression, and packed samples of 12 bits.
+- LFP (Lytro): raw pictures are shown as the sensor sees them, through an array of tiny lenses. Turning them into a photo takes calibration data for the specific camera.
+- CUT (Dr. Halo): images are shown in shades of gray, since their colors are in a separate file.
 
 ## How it's organized
 
 - `js/fileformats.js` contains the list of formats, and detects the format of a file.
 - `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data from a file or from memory.
 - `js/formatting.js` contains functions that turn values into text, such as dates, durations, and flags.
-- `js/codecs/` contains decoders that are used by several formats: Deflate, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion.
+- `js/codecs/` contains decoders that are used by several formats: Deflate, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion and color filter interpolation. The larger decoders for a single format, such as DirectX textures and ART, are also here.
 - `js/formats/` contains the modules that parse each format. They are loaded only when needed. Of these, `metadata.js` describes the kinds of metadata that many formats have in common (XMP, ICC profiles, and IPTC), and parses embedded images. `tiff.js` does the same for Exif.
 - `js/viewers/` contains the viewers that display content of a certain type, such as images or text.
 - `js/app/` contains the application itself: menus, tabs, and settings.
@@ -99,6 +104,7 @@ It can also call these methods of the reader:
     - `{ type: "audio", blob }` and `{ type: "video", blob }` for media that the browser can play.
 - `setFallbackContent(callback)` provides a function that returns the content, to call only if the browser can't display the file by itself.
 - `setEmbeddedPreview(blob)` provides an image that was found inside the file, to display if there's nothing better.
+- `setFormatDetails(details)` changes the name and description of the format, if finding out what the file really is takes more than looking at its first few bytes.
 - `addWarning(message)` tells the user about a problem.
 
 If the browser can display the format by itself, set the format's `native` property instead of calling `setContent`.

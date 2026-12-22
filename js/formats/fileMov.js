@@ -25,6 +25,7 @@ const MOV_BOX_NAMES = {
     "ilst": "Metadata items", "keys": "Metadata keys", "mvex": "Movie extension", "trex": "Track defaults", "mehd": "Movie extension header", "moof": "Movie fragment",
     "mfhd": "Fragment header", "traf": "Track fragment", "tfhd": "Track fragment header", "tfdt": "Fragment decode time", "trun": "Fragment samples",
     "mfra": "Fragment index", "sidx": "Segment index", "tref": "Track references", "chpl": "Chapters", "uuid": "Extension", "pssh": "Protection header",
+    "CNCV": "Canon compressor version", "THMB": "Thumbnail", "PRVW": "Preview", "CMT1": "Metadata", "CMT2": "Exif", "CMT3": "Maker note", "CMT4": "GPS",
     "iloc": "Item locations", "iinf": "Item information", "infe": "Item", "iref": "Item references", "pitm": "Primary item", "iprp": "Item properties",
     "ipco": "Property list", "ipma": "Property associations", "idat": "Item data", "ispe": "Image size", "colr": "Color information", "pixi": "Bits per channel",
     "irot": "Rotation", "imir": "Mirroring", "auxC": "Auxiliary type", "av1C": "AV1 configuration", "hvcC": "HEVC configuration", "avcC": "AVC configuration",
@@ -69,6 +70,12 @@ const MOV_HANDLER_NAMES = {
 const MOV_AUDIO_OBJECTS = { 0x40: "AAC", 0x66: "MPEG-2 AAC Main", 0x67: "MPEG-2 AAC LC", 0x68: "MPEG-2 AAC SSR", 0x69: "MPEG-2 audio", 0x6B: "MP3", 0x20: "MPEG-4 Visual",
     0x21: "H.264", 0x6C: "JPEG", 0xA5: "AC-3", 0xA6: "E-AC-3", 0xDD: "Vorbis" };
 
+// Extensions that contain boxes of their own, and the position of the first one
+const MOV_EXTENSION_CONTAINERS = {
+    "85c0b687820f11e08111f4ce462b6a48": { name: "Canon metadata", offset: 16 },
+    "eaf42b5e1c984b88b9fbb7dc406e4d16": { name: "Canon preview", offset: 24 }
+};
+
 const MOV_MAX_DEPTH = 20;
 // Seconds from the start of 1904, which times are relative to, until 1970
 const MOV_EPOCH_OFFSET = 2082844800;
@@ -79,6 +86,10 @@ function parseMov(reader) {
     try {
         parser.addBoxes(results, 0, reader.length(), "", 0);
         parser.addItemMetadata(results);
+        const preview = parser.previews.getBlob();
+        if (preview) {
+            reader.setEmbeddedPreview(preview);
+        }
     } catch (e) {
         reader.addWarning("Error while reading MOV: " + e);
     }
@@ -95,6 +106,10 @@ class MovParser {
         this.keys = [];
         this.items = new Map();
         this.itemDataOffset = 0;
+        // Used only for Canon's raw images, whose first track has a JPEG image.
+        this.isRaw = reader.matches(4, "ftypcrx ");
+        this.previews = new PreviewFinder(reader);
+        this.firstSample = {};
     }
 
     addBoxes(node, position, end, parent, depth) {
@@ -191,8 +206,12 @@ class MovParser {
         if (MOV_CONTAINERS.includes(type)) {
             if (type === "trak") {
                 this.handler = "";
+                this.firstSample = {};
             }
             this.addBoxes(node, start, end, type, depth + 1);
+            if (type === "trak" && this.isRaw) {
+                this.previews.addImage(node, "JPEG image", this.firstSample.offset, this.firstSample.size);
+            }
             return;
         }
 
@@ -296,11 +315,15 @@ class MovParser {
                 break;
             case "stco":
             case "co64":
+                if (size >= 16 || (type === "stco" && size >= 12)) {
+                    this.firstSample.offset = type === "co64" ? reader.ulongBeAt(start + 8) : uint(8);
+                }
                 this.addEntries(node, start + 4, end, type === "co64" ? 8 : 4, (p, i) => {
                     node.add("Chunk " + (i + 1), "at offset " + (type === "co64" ? reader.ulongBeAt(p) : reader.uintBeAt(p)));
                 });
                 break;
             case "stsz":
+                this.firstSample.size = uint(4) || (size >= 16 ? uint(12) : 0);
                 node.add("Sample size", uint(4) > 0 ? uint(4) + " bytes" : "Varies");
                 if (uint(4) > 0) {
                     node.add("Samples", uint(8));
@@ -350,8 +373,34 @@ class MovParser {
             case "uuid": {
                 const id = Array.from(reader.bytesAt(start, 16), (b) => b.toString(16).padStart(2, "0")).join("");
                 node.add("Identifier", id);
+                const container = MOV_EXTENSION_CONTAINERS[id];
+                if (container) {
+                    node.add("Contents", container.name);
+                    this.addBoxes(node, start + container.offset, end, type, depth + 1);
+                }
                 if (id === "be7acfcb97a942e89c71999491e3afac") {
                     addXmp(node, reader.bytesAt(start + 16, size - 16));
+                }
+                break;
+            }
+            case "CNCV":
+                node.value = reader.getAsciiStringAt(start, size).replace(/\0+$/, "");
+                break;
+            case "THMB":
+            case "PRVW": {
+                const isPreview = type === "PRVW";
+                node.add("Size", isPreview ? ushort(6) + " × " + ushort(8) : ushort(4) + " × " + ushort(6));
+                this.previews.addImage(node, "JPEG image", start + 16, uint(isPreview ? 12 : 8) || size - 16);
+                break;
+            }
+            case "CMT1":
+            case "CMT2":
+            case "CMT3":
+            case "CMT4": {
+                const names = { "CMT3": TIFF_CANON_TAGS, "CMT4": TIFF_GPS_TAGS }[type] || TIFF_TAGS;
+                const { tiff, directories } = addTiffStructure(node, reader, start, { names });
+                if (type === "CMT1" && directories.length > 0) {
+                    this.previews.orientation = tiff.getNumber(directories[0], 274, 0);
                 }
                 break;
             }
@@ -575,7 +624,8 @@ class MovParser {
                     child.add("Compressor", compressor);
                 }
                 child.add("Bits per pixel", reader.ushortBeAt(p + 66));
-                boxes = p + 70;
+                // Canon's raw images have more fields.
+                boxes = p + (type === "CRAW" ? 74 : 70);
             } else if (this.handler === "soun") {
                 const version = reader.ushortBeAt(p);
                 child.add("Channels", version === 2 ? reader.uintBeAt(p + 32) : reader.ushortBeAt(p + 8));

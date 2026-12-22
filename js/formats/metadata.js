@@ -49,6 +49,107 @@ function addEmbeddedImage(node, name, reader, offset, length) {
     return blob;
 }
 
+/*
+ Collects the JPEG images that a camera raw file contains, and finds the one that is best for
+ displaying the picture.
+ */
+class PreviewFinder {
+
+    constructor(reader) {
+        this.reader = reader;
+        this.candidates = [];
+        // How the picture is oriented, as a value of the TIFF tag, or 0 if the file doesn't say
+        this.orientation = 0;
+    }
+
+    // Adds an image to the tree and to the candidates, if it's a JPEG image. Some cameras get the
+    // first byte wrong, which is accepted if canRepair is true. Returns whether it was added.
+    addImage(node, name, position, length, canRepair) {
+        const { reader } = this;
+        if (!(position > 0 && position + 4 <= reader.length()) || !reader.matches(position + 1, [ 0xD8, 0xFF ])) {
+            return false;
+        }
+        let image = reader.subReader(position, length > 0 ? Math.min(length, reader.length() - position) : reader.length() - position);
+        if (image.byteAt(0) !== 0xFF) {
+            if (!canRepair) {
+                return false;
+            }
+            const bytes = image.bytesAt(0, image.length()).slice();
+            bytes[0] = 0xFF;
+            image = new DataReader(bytes);
+        }
+        image.depth = reader.depth;
+        addEmbeddedImage(node, name, image, 0, image.length());
+        this.addCandidate(image);
+        return true;
+    }
+
+    addCandidate(image) {
+        const header = this.readJpegHeader(image);
+        if (header) {
+            this.candidates.push(Object.assign(header, { image }));
+        }
+    }
+
+    // Returns the size and orientation of a JPEG image, or null if it's not of a kind that
+    // browsers can display. Some raw files use lossless JPEG for the data from the sensor.
+    readJpegHeader(image) {
+        const length = image.length();
+        const result = { orientation: 0, exifStart: 0, exifEnd: 0 };
+        let position = 2;
+        while (position + 4 <= length) {
+            const marker = image.byteAt(position + 1);
+            // Decoders skip any unexpected data between segments.
+            if (image.byteAt(position) !== 0xFF || marker === 0xFF || marker === 0) {
+                position++;
+                continue;
+            }
+            const size = image.ushortBeAt(position + 2), end = position + 2 + size;
+            if (marker === 0xDA || marker === 0xD9 || size < 2 || end > length) {
+                return null;
+            }
+            if (marker === 0xE1 && !result.exifEnd && image.matches(position + 4, "Exif\0\0")) {
+                result.exifStart = position;
+                result.exifEnd = end;
+                try {
+                    const tiff = new TiffStructure(image, { origin: position + 10 });
+                    const directory = tiff.readDirectory(tiff.firstDirectory);
+                    result.orientation = directory ? tiff.getNumber(directory, 274, 0) : 0;
+                } catch (e) {
+                    // The orientation remains unknown.
+                }
+            } else if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+                result.height = image.ushortBeAt(position + 5);
+                result.width = image.ushortBeAt(position + 7);
+                const isDisplayable = marker <= 0xC2 && image.byteAt(position + 4) === 8 && [ 1, 3 ].includes(image.byteAt(position + 9));
+                return isDisplayable && result.width > 0 && result.height > 0 ? result : null;
+            }
+            position = end;
+        }
+        return null;
+    }
+
+    // Returns the largest image as a Blob, or null if there is none. It's made to have the
+    // orientation that the raw file gives, which takes precedence over the image's own.
+    getBlob() {
+        const best = this.candidates.reduce((a, b) => !a || b.width * b.height > a.width * a.height ? b : a, null);
+        if (!best) {
+            return null;
+        }
+        const { image, exifStart, exifEnd } = best;
+        const orientation = this.orientation >= 1 && this.orientation <= 8 ? this.orientation : best.orientation;
+        if (orientation === best.orientation || (orientation <= 1 && best.orientation <= 1)) {
+            return image.blobAt(0, image.length(), "image/jpeg");
+        }
+        const exif = new Uint8Array([
+            0xFF, 0xD8, 0xFF, 0xE1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0,
+            0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0
+        ]);
+        const parts = exifEnd ? [ exif, image.blobAt(2, exifStart - 2), image.blobAt(exifEnd, image.length() - exifEnd) ] : [ exif, image.blobAt(2, image.length() - 2) ];
+        return new Blob(parts, { type: "image/jpeg" });
+    }
+}
+
 // Adds a picture that was decoded into pixels. It's encoded as a BMP for display, since that's
 // the only format that can be written without waiting.
 function addDecodedImage(node, name, imageData) {

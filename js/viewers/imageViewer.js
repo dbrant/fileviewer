@@ -32,7 +32,7 @@ const BROWSER_ANIMATION_TYPES = [ "image/gif", "image/png", "image/webp", "image
  { type: "bitmap", imageData: ImageData }
  { type: "image", blob: Blob }
      For formats that the browser can decode.
- { type: "bitmap" or "image", pageCount, getPage, pageLabel, getPageName, getDuration, autoPlay, loopCount }
+ { type: "bitmap" or "image", pageCount, getPage, pageLabel, getPageName, getDuration, autoPlay, loopCount, firstPage }
      For files with several images. All but the first two are optional.
      getPage(index)      Returns the ImageData or Blob of a page, or a promise. It's called each
                          time the page is shown.
@@ -42,6 +42,7 @@ const BROWSER_ANIMATION_TYPES = [ "image/gif", "image/png", "image/webp", "image
                          possible to play the pages. It's called after getPage.
      autoPlay            True to start playing right away.
      loopCount           How often to play the pages. The default is to repeat forever.
+     firstPage           Index of the page to show first, if it's not 0.
  */
 class ImageViewer {
 
@@ -92,12 +93,13 @@ class ImageViewer {
     // Rejects if the image can't be displayed.
     async load(content) {
         this.content = content.getPage ? content : { pageCount: 1, getPage: () => content.imageData || content.blob };
-        for (let i = 0; !this.image; i++) {
+        const firstPage = this.content.firstPage || 0;
+        for (let i = firstPage; !this.image; i++) {
             try {
                 this.pageIndex = i;
                 await this.loadPage(i);
             } catch (e) {
-                if (i + 1 >= Math.min(this.content.pageCount, MAX_PAGE_ATTEMPTS)) {
+                if (i + 1 >= Math.min(this.content.pageCount, firstPage + MAX_PAGE_ATTEMPTS)) {
                     throw e;
                 }
             }

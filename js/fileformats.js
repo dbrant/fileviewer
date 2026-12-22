@@ -153,7 +153,7 @@ var FileFormatList = [
     new FileFormat({
         name: "TIFF",
         description: "Flexible format for scanned documents, photography, and publishing.",
-        extensions: [ "tif", "tiff" ],
+        extensions: [ "tif", "tiff", "dng", "nef", "nrw", "arw", "sr2", "srf", "pef", "srw", "kdc", "dcr", "mos", "3fr", "erf", "mef", "iiq" ],
         wikiTitle: "Tagged Image File Format",
         scripts: METADATA_SCRIPTS.concat("codecs/ccitt.js", "codecs/jpeg2000.js", "formats/fileTiff.js"),
         native: "image",
@@ -203,6 +203,8 @@ var FileFormatList = [
                 return isMov && { name: "MOV", description: "QuickTime audio/video.", extensions: [ "mov", "qt" ], wikiTitle: "QuickTime File Format" };
             }
             switch (reader.getAsciiStringAt(8, 4)) {
+                case "crx ":
+                    return { name: "CR3", description: "Canon raw image.", extensions: [ "cr3" ], wikiTitle: "Raw image format", native: null };
                 case "avif":
                 case "avis":
                     return { name: "AVIF", description: "AV1 image.", extensions: [ "avif" ], wikiTitle: "AVIF", native: "image", mimeType: "image/avif" };
@@ -272,6 +274,182 @@ var FileFormatList = [
             return count > 0 && offset >= 6 + count * 16 && (reader.matches(offset, [ 40, 0, 0, 0 ]) || reader.matches(offset, [ 0x89, 0x50, 0x4E, 0x47 ]));
         },
         parse: function(reader) { return parseIco(reader); }
+    }),
+
+    new FileFormat({
+        name: "JPEG 2000",
+        description: "Successor to JPEG, used in digital cinema, archives, and medicine.",
+        extensions: [ "jp2", "j2k", "j2c", "jpc", "jpf", "jpx" ],
+        wikiTitle: "JPEG 2000",
+        scripts: METADATA_SCRIPTS.concat("codecs/jpeg2000.js", "formats/fileJp2.js"),
+        native: "image",
+        mimeType: "image/jp2",
+        detect: function(reader) {
+            return reader.matches(0, [ 0, 0, 0, 12, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A ]) || reader.matches(0, [ 0xFF, 0x4F, 0xFF, 0x51 ]);
+        },
+        parse: function(reader) { return parseJp2(reader); }
+    }),
+
+    new FileFormat({
+        name: "IFF",
+        description: "Interchange File Format, used mostly on the Amiga.",
+        extensions: [ "iff", "ilbm", "lbm", "acbm", "deep", "rgb8", "rgbn", "ham", "ham6", "ham8" ],
+        wikiTitle: "Interchange File Format",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/iffDecoders.js", "formats/fileIff.js"),
+        detect: function(reader) {
+            if (reader.length() < 12) {
+                return false;
+            }
+            if (reader.matches(0, "LIST") || reader.matches(0, "CAT ")) {
+                // Text files can also start with these words.
+                return reader.uintBeAt(4) <= reader.length() && /^[A-Z0-9 ]{4}$/.test(reader.getAsciiStringAt(8, 4));
+            }
+            if (!reader.matches(0, "FORM")) {
+                return false;
+            }
+            switch (reader.getAsciiStringAt(8, 4)) {
+                case "ILBM":
+                case "PBM ":
+                case "ACBM":
+                    return { name: "ILBM", description: "Amiga or Deluxe Paint image.", wikiTitle: "ILBM" };
+                case "DEEP":
+                case "TVPP":
+                    return { name: "DEEP", description: "TVPaint image." };
+                case "RGBN":
+                case "RGB8":
+                    return { name: "RGB8", description: "Turbo Silver or Imagine image." };
+                case "8SVX":
+                    return { name: "8SVX", description: "Amiga audio.", wikiTitle: "8SVX" };
+                case "AIFF":
+                case "AIFC":
+                    return { name: "AIFF", description: "Audio Interchange File Format.", extensions: [ "aiff", "aif", "aifc" ], wikiTitle: "Audio Interchange File Format",
+                        native: "audio", mimeType: "audio/aiff" };
+            }
+            return /^[A-Z0-9 ]{4}$/.test(reader.getAsciiStringAt(8, 4));
+        },
+        parse: function(reader) { return parseIff(reader); }
+    }),
+
+    new FileFormat({
+        name: "MacPaint",
+        description: "Black and white image from an early Macintosh.",
+        extensions: [ "mac", "pntg" ],
+        wikiTitle: "MacPaint",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMacPaint.js"),
+        detect: function(reader) {
+            return (reader.matches(0x41, "PNTG") && reader.byteAt(0) === 0)
+                // Without a MacBinary header, a file starts with its version and the usual patterns.
+                || ((reader.matches(0, [ 0, 0, 0, 2 ]) || reader.matches(0, [ 0, 0, 0, 3 ]))
+                    && reader.matches(4, [ 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xDD, 0xFF, 0x77, 0xFF, 0xDD, 0xFF, 0x77, 0xFF ]));
+        },
+        parse: function(reader) { return parseMacPaint(reader); }
+    }),
+
+    new FileFormat({
+        name: "FITS",
+        description: "Flexible Image Transport System, used in astronomy.",
+        extensions: [ "fits", "fit", "fts", "fz" ],
+        wikiTitle: "FITS",
+        scripts: METADATA_SCRIPTS.concat("formats/fitsCompression.js", "formats/fileFits.js"),
+        detect: function(reader) {
+            return reader.matches(0, "SIMPLE  =");
+        },
+        parse: function(reader) { return parseFits(reader); }
+    }),
+
+    new FileFormat({
+        name: "SER",
+        description: "Lucam Recorder video, used for photographing planets.",
+        extensions: [ "ser" ],
+        scripts: [ "codecs/demosaic.js", "formats/fileSer.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "LUCAM-RECORDER");
+        },
+        parse: function(reader) { return parseSer(reader); }
+    }),
+
+    new FileFormat({
+        name: "CINE",
+        description: "Video from a Phantom high-speed camera.",
+        extensions: [ "cine", "cin" ],
+        scripts: METADATA_SCRIPTS.concat("codecs/demosaic.js", "formats/fileCine.js"),
+        detect: function(reader) {
+            return reader.length() >= 44 && reader.matches(0, [ 0x43, 0x49, 44, 0 ]) && reader.ushortLeAt(4) <= 2 && reader.ushortLeAt(6) <= 1 && reader.uintLeAt(24) >= 44;
+        },
+        parse: function(reader) { return parseCine(reader); }
+    }),
+
+    new FileFormat({
+        name: "DDS",
+        description: "DirectX texture.",
+        extensions: [ "dds" ],
+        wikiTitle: "DirectDraw Surface",
+        scripts: [ "codecs/color.js", "codecs/textures.js", "formats/fileDds.js" ],
+        detect: function(reader) {
+            return reader.matches(0, [ 0x44, 0x44, 0x53, 0x20, 124, 0, 0, 0 ]);
+        },
+        parse: function(reader) { return parseDds(reader); }
+    }),
+
+    new FileFormat({
+        name: "MNG",
+        description: "Animation of PNG and JPEG images.",
+        extensions: [ "mng" ],
+        wikiTitle: "Multiple-image Network Graphics",
+        scripts: METADATA_SCRIPTS.concat("formats/mngDecoder.js", "formats/fileMng.js"),
+        detect: function(reader) {
+            if (reader.matches(0, [ 0x8B, 0x4A, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A ])) {
+                return { name: "JNG", description: "JPEG image with transparency.", extensions: [ "jng" ], wikiTitle: "JPEG Network Graphics" };
+            }
+            return reader.matches(0, [ 0x8A, 0x4D, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A ]);
+        },
+        parse: function(reader) { return parseMng(reader); }
+    }),
+
+    new FileFormat({
+        name: "ART",
+        description: "Johnson-Grace image, used by AOL.",
+        extensions: [ "art" ],
+        wikiTitle: "ART image file format",
+        scripts: [ "codecs/art.js", "formats/metadata.js", "formats/fileArt.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "JG") && reader.length() > 16 && reader.byteAt(2) <= 4 && reader.byteAt(3) >= 0xC;
+        },
+        parse: function(reader) { return parseArt(reader); }
+    }),
+
+    new FileFormat({
+        name: "PSP",
+        description: "Paint Shop Pro image.",
+        extensions: [ "psp", "pspimage", "tub", "psptube", "pspbrush", "pspframe" ],
+        wikiTitle: "PaintShop Pro",
+        scripts: METADATA_SCRIPTS.concat("formats/filePsp.js"),
+        detect: function(reader) {
+            return reader.matches(0, "Paint Shop Pro Image File");
+        },
+        parse: function(reader) { return parsePsp(reader); }
+    }),
+
+    new FileFormat({
+        name: "LFP",
+        description: "Lytro light field picture.",
+        extensions: [ "lfp", "lfr" ],
+        wikiTitle: "Lytro",
+        scripts: METADATA_SCRIPTS.concat("codecs/demosaic.js", "formats/fileLfp.js"),
+        detect: function(reader) {
+            return reader.matches(0, [ 0x89, 0x4C, 0x46, 0x50, 0x0D, 0x0A, 0x1A, 0x0A ]);
+        },
+        parse: function(reader) { return parseLfp(reader); }
+    }),
+
+    new FileFormat({
+        name: "CUT",
+        description: "Dr. Halo image.",
+        extensions: [ "cut" ],
+        useExtension: true,
+        wikiTitle: "Dr. Halo",
+        scripts: [ "formats/fileCut.js" ],
+        parse: function(reader) { return parseCut(reader); }
     }),
 
     new FileFormat({
@@ -395,6 +573,42 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "CRW",
+        description: "Canon raw image.",
+        extensions: [ "crw" ],
+        wikiTitle: "Raw image format",
+        scripts: METADATA_SCRIPTS.concat("formats/fileRaw.js"),
+        detect: function(reader) {
+            return reader.matches(6, "HEAPCCDR") && (reader.matches(0, "II") || reader.matches(0, "MM"));
+        },
+        parse: function(reader) { return parseCrw(reader); }
+    }),
+
+    new FileFormat({
+        name: "MRW",
+        description: "Minolta raw image.",
+        extensions: [ "mrw" ],
+        wikiTitle: "Raw image format",
+        scripts: METADATA_SCRIPTS.concat("formats/fileRaw.js"),
+        detect: function(reader) {
+            return reader.matches(0, "\0MRM");
+        },
+        parse: function(reader) { return parseMrw(reader); }
+    }),
+
+    new FileFormat({
+        name: "X3F",
+        description: "Sigma raw image.",
+        extensions: [ "x3f" ],
+        wikiTitle: "Raw image format",
+        scripts: METADATA_SCRIPTS.concat("formats/fileRaw.js"),
+        detect: function(reader) {
+            return reader.matches(0, "FOVb");
+        },
+        parse: function(reader) { return parseX3f(reader); }
+    }),
+
+    new FileFormat({
         name: "XPM",
         description: "X PixMap icon.",
         extensions: [ "xpm" ],
@@ -477,9 +691,9 @@ var FileFormatList = [
     new FileFormat({
         name: "OLE",
         description: "Microsoft OLE container format.",
-        extensions: [ "doc", "xls", "ppt", "msi", "msg" ],
+        extensions: [ "doc", "xls", "ppt", "msi", "msg", "fpx", "awd", "ppp" ],
         wikiTitle: "Object Linking and Embedding",
-        scripts: METADATA_SCRIPTS.concat("formats/fileOle.js"),
+        scripts: METADATA_SCRIPTS.concat("codecs/ccitt.js", "formats/oleImages.js", "formats/fileOle.js"),
         detect: function(reader) {
             return reader.matches(0, [ 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1 ]);
         },
