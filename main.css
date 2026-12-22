@@ -522,6 +522,10 @@ ul.notice {
     max-height: 100%;
 }
 
+.media-viewer .notice {
+    flex: none;
+}
+
 .media-viewer audio {
     flex: none;
     width: min(480px, 100%);

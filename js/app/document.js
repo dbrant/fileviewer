@@ -150,7 +150,8 @@ class FileDocument {
             candidates.push({
                 type: this.format.native,
                 blob: this.file.slice(0, this.file.size, this.format.mimeType),
-                cover: embeddedPreview
+                cover: embeddedPreview,
+                soundTypes: this.format.soundTypes
             });
         }
         if (getFallbackContent) {

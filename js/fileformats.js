@@ -89,6 +89,8 @@ function wikiLinkifyString(str) {
  native         "image", "audio", or "video" if browsers might display the file directly.
                 Used if parse doesn't set any content.
  mimeType       Type to give the browser for native display.
+ soundTypes     For video, the MIME type of each sound track, if it's known. If the browser doesn't
+                support any of them, the user is told why there is no sound.
  */
 var FileFormat = function(properties) {
     this.name = "";
@@ -101,6 +103,7 @@ var FileFormat = function(properties) {
     this.parse = null;
     this.native = null;
     this.mimeType = "";
+    this.soundTypes = [];
     Object.assign(this, properties);
 };
 
@@ -262,6 +265,24 @@ var FileFormatList = [
             return true;
         },
         parse: function(reader) { return parseMov(reader); }
+    }),
+
+    new FileFormat({
+        name: "MKV",
+        description: "Matroska or WebM audio/video.",
+        extensions: [ "mkv", "mka", "mks", "mk3d", "webm" ],
+        wikiTitle: "Matroska",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileOgg.js", "formats/fileMov.js", "formats/fileRiff.js", "formats/matroskaTags.js", "formats/fileMkv.js"),
+        native: "video",
+        mimeType: "video/x-matroska",
+        detect: function(reader) {
+            if (!reader.matches(0, [ 0x1A, 0x45, 0xDF, 0xA3 ])) {
+                return false;
+            }
+            const isWebm = reader.indexOf([ 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6D ], 4, 128) > 0;
+            return !isWebm || { name: "WebM", description: "WebM audio/video.", extensions: [ "webm" ], wikiTitle: "WebM", mimeType: "video/webm" };
+        },
+        parse: function(reader) { return parseMkv(reader); }
     }),
 
     new FileFormat({
@@ -768,6 +789,20 @@ var FileFormatList = [
                 + "(<!DOCTYPE\\s+svg[^>\\[]*(\\[[^\\]]*\\]\\s*)?>\\s*)?" + comments + "<svg[\\s>]", "i");
             return svgStart.test(reader.getAsciiStringAt(0, Math.min(reader.length(), 4096)));
         }
+    }),
+
+    new FileFormat({
+        name: "PDF",
+        description: "Portable Document Format.",
+        extensions: [ "pdf" ],
+        wikiTitle: "PDF",
+        scripts: METADATA_SCRIPTS.concat("formats/filePdf.js"),
+        detect: function(reader) {
+            // There can be something in front of it, such as commands for a printer.
+            const position = reader.indexOf("%PDF-", 0, 1024);
+            return position >= 0 && /^\d/.test(reader.getStringAt(position + 5, 1));
+        },
+        parse: function(reader) { return parsePdf(reader); }
     }),
 
     // Matches anything that resembles text, so it needs to come last.
