@@ -191,7 +191,7 @@ class OleFile {
 
     readDirectory(start) {
         const bytes = this.readChain(start);
-        const reader = new DataReader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+        const reader = new DataReader(bytes);
         this.entries = [];
         for (let p = 0; p + 128 <= bytes.length; p += 128) {
             const hasClassId = !bytes.subarray(p + 80, p + 96).every((b) => b === 0);
@@ -258,7 +258,7 @@ class OleFile {
 
 // Describes a property set, which consists of up to two sections with numbered properties.
 function oleAddProperties(node, bytes, names, fileReader) {
-    const reader = new DataReader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    const reader = new DataReader(bytes);
     const sectionCount = Math.min(2, reader.uintLeAt(24));
     for (let section = 0; section < sectionCount; section++) {
         const start = reader.uintLeAt(28 + section * 20 + 16);
@@ -337,7 +337,7 @@ function oleReadPropertyValue(reader, position, encoding) {
         case 4: return reader.floatLeAt(start);
         case 5: return reader.doubleLeAt(start);
         case 11: return reader.ushortLeAt(start) ? "Yes" : "No";
-        case 16: return reader.dataView.getInt8(start);
+        case 16: return reader.sbyteAt(start);
         case 17: return reader.byteAt(start);
         case 18: return reader.ushortLeAt(start);
         case 19: case 23: return reader.uintLeAt(start);

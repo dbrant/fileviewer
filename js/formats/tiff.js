@@ -56,11 +56,11 @@ class TiffStructure {
     }
 
     ushortAt(position) {
-        return this.reader.dataView.getUint16(position, this.littleEndian);
+        return this.reader.ushortAt(position, this.littleEndian);
     }
 
     uintAt(position) {
-        return this.reader.dataView.getUint32(position, this.littleEndian);
+        return this.reader.uintAt(position, this.littleEndian);
     }
 
     ulongAt(position) {
@@ -115,11 +115,12 @@ class TiffStructure {
         if (!entry) {
             return result;
         }
-        const view = this.reader.dataView, little = this.littleEndian;
+        const little = this.littleEndian;
         const size = TIFF_TYPE_SIZES[entry.type];
         const divide = (a, b) => b === 0 ? (a === 0 ? 0 : Infinity) : a / b;
         const count = Math.min(entry.count, limit || Infinity);
-        for (let i = 0, p = entry.position; i < count; i++, p += size) {
+        const view = this.reader.viewAt(entry.position, count * size);
+        for (let i = 0, p = 0; i < count; i++, p += size) {
             switch (entry.type) {
                 case 3: result.push(view.getUint16(p, little)); break;
                 case 4: case 13: result.push(view.getUint32(p, little)); break;
@@ -130,8 +131,8 @@ class TiffStructure {
                 case 10: result.push(divide(view.getInt32(p, little), view.getInt32(p + 4, little))); break;
                 case 11: result.push(view.getFloat32(p, little)); break;
                 case 12: result.push(view.getFloat64(p, little)); break;
-                case 16: case 18: result.push(this.ulongAt(p)); break;
-                case 17: result.push(little ? this.reader.longLeAt(p) : this.reader.longBeAt(p)); break;
+                case 16: case 18: result.push(this.ulongAt(entry.position + p)); break;
+                case 17: result.push(little ? this.reader.longLeAt(entry.position + p) : this.reader.longBeAt(entry.position + p)); break;
                 default: result.push(view.getUint8(p)); break;
             }
         }

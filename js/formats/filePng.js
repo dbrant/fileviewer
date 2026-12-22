@@ -207,7 +207,7 @@ function pngAddText(node, keyword, bytes, encoding) {
         // ImageMagick stores binary metadata as hexadecimal text.
         const data = new Uint8Array(profile[3].replace(/\s/g, "").match(/../g).map((hex) => parseInt(hex, 16)));
         const child = node.add(keyword, data.length + " bytes");
-        const reader = new DataReader(new DataView(data.buffer));
+        const reader = new DataReader(data);
         if (reader.matches(0, "Exif\0\0")) {
             addTiffStructure(child, reader, 6, { isExif: true });
         } else if (reader.matches(0, "8BIM")) {

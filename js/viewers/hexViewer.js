@@ -20,14 +20,14 @@ const HEX_ROW_HEIGHT = 20; // matches the line height in main.css
 const HEX_MAX_SCROLL_HEIGHT = 8000000; // browsers limit how tall an element can be
 
 /*
- Displays the raw bytes of a file. Only the visible rows are rendered. The scroll bar
+ Displays the raw bytes of a file. Only the visible rows are loaded and rendered. The scroll bar
  represents a position in the file proportionally, so that files of any size will work.
  */
 class HexViewer {
 
-    constructor(dataView) {
-        this.bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength);
-        this.rowCount = Math.ceil(this.bytes.length / HEX_BYTES_PER_ROW);
+    constructor(reader) {
+        this.reader = reader;
+        this.rowCount = Math.ceil(reader.length() / HEX_BYTES_PER_ROW);
         this.topRow = 0;
 
         this.element = document.createElement("div");
@@ -107,11 +107,21 @@ class HexViewer {
 
     render() {
         const offsets = [], hex = [], text = [];
-        const offsetDigits = Math.max(8, this.bytes.length.toString(16).length);
+        const offsetDigits = Math.max(8, this.reader.length().toString(16).length);
         const endRow = Math.min(this.rowCount, this.topRow + this.visibleRows() + 1);
+        const firstByte = this.topRow * HEX_BYTES_PER_ROW;
+        let bytes;
+        try {
+            bytes = this.reader.bytesAt(firstByte, (endRow - this.topRow) * HEX_BYTES_PER_ROW);
+        } catch (e) {
+            this.columns.forEach((column, i) => {
+                column.textContent = i === 1 ? e.message : "";
+            });
+            return;
+        }
         for (let row = this.topRow; row < endRow; row++) {
             const start = row * HEX_BYTES_PER_ROW;
-            const rowBytes = Array.from(this.bytes.subarray(start, start + HEX_BYTES_PER_ROW));
+            const rowBytes = Array.from(bytes.subarray(start - firstByte, start - firstByte + HEX_BYTES_PER_ROW));
             const pairs = rowBytes.map((b) => b.toString(16).toUpperCase().padStart(2, "0"));
             offsets.push(start.toString(16).toUpperCase().padStart(offsetDigits, "0"));
             hex.push(pairs.slice(0, 8).join(" ") + (pairs.length > 8 ? "  " + pairs.slice(8).join(" ") : ""));

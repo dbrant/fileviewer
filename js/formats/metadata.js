@@ -137,7 +137,7 @@ function addIccProfile(node, bytes) {
     if (bytes.length < 132) {
         return;
     }
-    const reader = new DataReader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    const reader = new DataReader(bytes);
     const text = (offset) => reader.getAsciiStringAt(offset, 4).trim();
     const date = [ 0, 2, 4, 6, 8, 10 ].map((i) => String(reader.ushortBeAt(24 + i)).padStart(2, "0"));
     profile.add("Version", reader.byteAt(8) + "." + (reader.byteAt(9) >> 4) + "." + (reader.byteAt(9) & 0xF));

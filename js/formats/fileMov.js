@@ -121,7 +121,8 @@ class MovParser {
             if (position + size > end) {
                 reader.addWarning("The " + type.trim() + " box is truncated.");
             }
-            if (++count > 5000) {
+            // Each of the outermost boxes is likely to be in a different part of the file.
+            if (++count > (depth === 0 ? 1000 : 5000)) {
                 node.add("…", "and more");
                 return;
             }

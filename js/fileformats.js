@@ -513,16 +513,15 @@ var UnknownFileFormat = new FileFormat({
 // it's followed by either its type or its length. The first two elements are in the same group.
 function looksLikeOldDicom(reader) {
     return [ true, false ].some((little) => {
-        const view = reader.dataView;
-        const group = view.getUint16(0, little), element = view.getUint16(2, little);
+        const group = reader.ushortAt(0, little), element = reader.ushortAt(2, little);
         if ((group !== 2 && group !== 8) || element > 0xFF) {
             return false;
         }
         if (/^(UL|UI|CS|LO|SH|DA|TM|OB)$/.test(reader.getAsciiStringAt(4, 2))) {
             return true;
         }
-        const length = view.getUint32(4, little);
-        return length < 128 && (element !== 0 || length === 4) && view.getUint16(8 + length, little) === group;
+        const length = reader.uintAt(4, little);
+        return length < 128 && (element !== 0 || length === 4) && reader.ushortAt(8 + length, little) === group;
     });
 }
 

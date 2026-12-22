@@ -570,13 +570,12 @@ class PsdDocument {
         } else if (compression === 1) {
             // The compressed lengths of all rows come first.
             const entrySize = this.isLarge ? 4 : 2;
-            const input = reader.bytesAt(0);
             let position = start + totalCount * height * entrySize, entry = start;
             for (let i = 0; i < count; i++) {
                 const plane = new Uint8Array(size);
-                for (let y = 0; y < height && entry + entrySize <= input.length; y++, entry += entrySize) {
+                for (let y = 0; y < height && entry + entrySize <= reader.length(); y++, entry += entrySize) {
                     const length = this.isLarge ? reader.uintBeAt(entry) : reader.ushortBeAt(entry);
-                    if (unpackBits(input, position, position + length, plane, y * rowBytes, rowBytes) < rowBytes) {
+                    if (unpackBits(reader.bytesAt(position, length), 0, length, plane, y * rowBytes, rowBytes) < rowBytes) {
                         isTruncated = true;
                     }
                     position += length;

@@ -27,7 +27,7 @@ function parseBpg(reader) {
         reader.addWarning("Error while reading BPG header: " + e);
     }
     try {
-        const image = new BPGDecoder(reader);
+        const image = new BPGDecoder({ createImageData: (width, height) => new ImageData(width, height) });
         const bytes = reader.bytesAt(0);
         image.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
         if (image.imageData) {

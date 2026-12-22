@@ -17,11 +17,22 @@
 
 const OGG_MAX_HEADER_PACKETS = 3;
 const OGG_MAX_PACKET_SIZE = 1 << 26;
+// Enough for several pages of each stream
+const OGG_TAIL_SIZE = 1 << 20;
 
 function parseOgg(reader) {
     const results = new ResultNode("Ogg structure");
     try {
-        const streams = oggReadStreams(reader);
+        // In large files, look only at the start, and at the end to find the duration.
+        const streams = [];
+        const isPartial = reader.length() > READER_SCAN_LIMIT;
+        oggReadPages(reader, streams, 0, isPartial ? READER_SCAN_LIMIT : reader.length());
+        if (isPartial) {
+            const position = reader.indexOf("OggS", reader.length() - OGG_TAIL_SIZE);
+            if (position > READER_SCAN_LIMIT) {
+                oggReadPages(reader, streams, position, reader.length());
+            }
+        }
         if (streams.length === 0) {
             throw new Error("The file has no valid pages.");
         }
@@ -33,9 +44,10 @@ function parseOgg(reader) {
                 reader.addWarning("Error while reading Ogg stream: " + e);
             }
             node.add("Serial number", toHex(stream.serial, 8));
-            node.add("Pages", stream.pageCount);
-            node.add("Packets", stream.packetCount);
-            node.add("Size", stream.size + " bytes");
+            const atLeast = isPartial ? "At least " : "";
+            node.add("Pages", atLeast + stream.pageCount);
+            node.add("Packets", atLeast + stream.packetCount);
+            node.add("Size", atLeast + stream.size + " bytes");
         });
     } catch (e) {
         reader.addWarning("Error while reading Ogg: " + e);
@@ -45,32 +57,28 @@ function parseOgg(reader) {
 
 // A file consists of pages, each belonging to one of the streams. The packets of a stream are
 // divided into segments, and can span several pages. Only the first few packets are kept.
-function oggReadStreams(reader) {
-    const streams = [];
-    const current = new Map();
-    const bytes = reader.bytesAt(0);
-    let position = 0;
-    while (position + 27 <= bytes.length) {
+function oggReadPages(reader, streams, position, end) {
+    const current = new Map(streams.map((stream) => [ stream.serial, stream ]));
+    const length = reader.length();
+    while (position + 27 <= length && position < end) {
         if (!reader.matches(position, "OggS")) {
             // Look for the next page, in case that part of the file is damaged.
             reader.addWarning("There is unexpected data between the pages.");
-            do {
-                position = bytes.indexOf(0x4F, position + 1);
-            } while (position > 0 && !reader.matches(position, "OggS"));
+            position = reader.indexOf("OggS", position + 1, end);
             if (position < 0) {
                 break;
             }
             continue;
         }
-        const flags = bytes[position + 5];
-        const serial = reader.uintLeAt(position + 14), segmentCount = bytes[position + 26];
-        const segments = bytes.subarray(position + 27, position + 27 + segmentCount);
+        const flags = reader.byteAt(position + 5);
+        const serial = reader.uintLeAt(position + 14), segmentCount = reader.byteAt(position + 26);
+        const segments = reader.bytesAt(position + 27, segmentCount);
         const dataStart = position + 27 + segmentCount;
         const dataSize = segments.reduce((sum, size) => sum + size, 0);
         // A stream with the same serial number can start again later in the file.
         let stream = current.get(serial);
         if (!stream || (flags & 2 && stream.pageCount > 0)) {
-            stream = { serial, pageCount: 0, packetCount: 0, size: 0, packets: [], parts: [], firstGranule: null, lastGranule: 0 };
+            stream = { serial, pageCount: 0, packetCount: 0, size: 0, packets: [], parts: [], lastGranule: 0 };
             streams.push(stream);
             current.set(serial, stream);
         }
@@ -79,35 +87,32 @@ function oggReadStreams(reader) {
         // All bits are set if no packet ends on the page.
         if (!reader.matches(position + 6, [ 255, 255, 255, 255, 255, 255, 255, 255 ])) {
             stream.lastGranule = reader.ulongLeAt(position + 6);
-            stream.lastGranuleHigh = reader.uintLeAt(position + 10);
-            stream.lastGranuleLow = reader.uintLeAt(position + 6);
         }
         let partStart = dataStart, partSize = 0;
         for (const size of segments) {
             partSize += size;
             if (size < 255) {
-                oggFinishPacket(stream, bytes.subarray(partStart, partStart + partSize));
+                oggFinishPacket(stream, reader, partStart, partSize);
                 partStart += partSize;
                 partSize = 0;
             }
         }
         if (partSize > 0 && stream.packets.length < OGG_MAX_HEADER_PACKETS) {
-            stream.parts.push(bytes.subarray(partStart, partStart + partSize));
+            stream.parts.push(reader.bytesAt(partStart, partSize));
         }
         position = dataStart + dataSize;
-        if (position > bytes.length) {
+        if (position > length) {
             reader.addWarning("The file is truncated.");
         }
     }
-    return streams;
 }
 
-function oggFinishPacket(stream, lastPart) {
+function oggFinishPacket(stream, reader, position, size) {
     stream.packetCount++;
     if (stream.packets.length < OGG_MAX_HEADER_PACKETS) {
-        const parts = stream.parts.concat(lastPart);
-        const size = parts.reduce((sum, part) => sum + part.length, 0);
-        const packet = new Uint8Array(Math.min(size, OGG_MAX_PACKET_SIZE));
+        const parts = stream.parts.concat(reader.bytesAt(position, size));
+        const total = parts.reduce((sum, part) => sum + part.length, 0);
+        const packet = new Uint8Array(Math.min(total, OGG_MAX_PACKET_SIZE));
         parts.reduce((offset, part) => {
             packet.set(part.subarray(0, Math.max(0, packet.length - offset)), Math.min(offset, packet.length));
             return offset + part.length;
@@ -119,7 +124,7 @@ function oggFinishPacket(stream, lastPart) {
 
 function oggDescribeStream(node, stream, reader) {
     const bytes = stream.packets[0] || new Uint8Array(0);
-    const packet = new DataReader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    const packet = new DataReader(bytes);
     const granule = stream.lastGranule;
     const addComments = (index, offset) => {
         if (stream.packets[index]) {
@@ -211,7 +216,7 @@ function oggDescribeStream(node, stream, reader) {
 
 // Describes the comments that are used by several audio formats. Their length is in front of each.
 function addVorbisComments(node, bytes, reader) {
-    const comments = new DataReader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    const comments = new DataReader(bytes);
     const parent = node.add("Comments");
     let position = 0;
     const readString = () => {
@@ -232,7 +237,7 @@ function addVorbisComments(node, bytes, reader) {
         const name = comment.substring(0, separator), value = comment.substring(separator + 1);
         if (/^METADATA_BLOCK_PICTURE$/i.test(name)) {
             const picture = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
-            const block = new DataReader(new DataView(picture.buffer));
+            const block = new DataReader(picture);
             const blob = addFlacPicture(parent.add("Picture"), block, 0);
             if (blob) {
                 reader.setEmbeddedPreview(blob);

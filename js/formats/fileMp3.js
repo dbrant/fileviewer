@@ -260,7 +260,7 @@ function id3AddFrame(node, id, data, reader, version) {
         if (description) {
             node.add("Description", description);
         }
-        const picture = new DataReader(new DataView(rest.buffer, rest.byteOffset, rest.byteLength));
+        const picture = new DataReader(rest);
         picture.addWarning = reader.addWarning.bind(reader);
         return addEmbeddedImage(node, "Image", picture, 0, rest.length);
     } else if (id === "POPM" || id === "POP") {
@@ -394,7 +394,7 @@ function mp3AddAudio(results, reader, start, end) {
         }
         return child;
     };
-    let skippedSamples = 0;
+    let skippedSamples = 0, isEstimate = false;
     if (reader.matches(xing, "Xing") || reader.matches(xing, "Info")) {
         const flags = reader.uintBeAt(xing + 4);
         let p = xing + 8;
@@ -426,19 +426,27 @@ function mp3AddAudio(results, reader, start, end) {
         byteCount = reader.uintBeAt(vbri + 10) || byteCount;
         addVariable("Variable bit rate header (Fraunhofer)", frameCount, byteCount, reader.ushortBeAt(vbri + 8));
     } else {
-        // Go through all frames, since the bit rate could still be variable.
+        // Go through the frames, since the bit rate could still be variable.
         let current = header, p = position;
-        while (current && current.length > 0 && p + current.length <= end) {
+        const scanEnd = Math.min(end, position + READER_SCAN_LIMIT);
+        while (current && current.length > 0 && p + current.length <= scanEnd) {
             frameCount++;
             p += current.length;
             current = mp3ReadFrameHeader(reader, p);
         }
-        byteCount = p - position;
-        node.add("Frames", frameCount);
+        if (scanEnd < end && current && p + current.length > scanEnd) {
+            // Assume that the rest is similar.
+            isEstimate = true;
+            frameCount = Math.round(frameCount * byteCount / (p - position));
+            node.add("Frames", "About " + frameCount);
+        } else {
+            byteCount = p - position;
+            node.add("Frames", frameCount);
+        }
     }
     const duration = (frameCount * header.samples - skippedSamples) / header.sampleRate;
     if (duration > 0) {
         node.add("Average bit rate", Math.round(byteCount * 8 / (frameCount * header.samples / header.sampleRate) / 1000) + " kbps");
-        node.add("Duration", formatDuration(duration));
+        node.add("Duration", (isEstimate ? "About " : "") + formatDuration(duration));
     }
 }

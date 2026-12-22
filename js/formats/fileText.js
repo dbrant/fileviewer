@@ -22,7 +22,7 @@ function parseText(reader)
 {
     var results = new ResultNode("Text structure");
     var truncated = reader.length() > textMaxBytes;
-    var bytes = new Uint8Array(reader.dataView.buffer, reader.dataView.byteOffset, Math.min(reader.length(), textMaxBytes));
+    var bytes = reader.bytesAt(0, textMaxBytes);
 
     var encoding = "utf-8";
     var byteOrderMark = true;

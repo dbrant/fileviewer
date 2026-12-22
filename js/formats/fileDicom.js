@@ -75,7 +75,7 @@ function dicomReadFile(reader, results) {
     let data = reader;
     if (transferSyntax === DICOM_DEFLATED) {
         const { data: inflated, complete } = inflate(reader.bytesAt(position), { raw: true });
-        data = new DataReader(new DataView(inflated.buffer, inflated.byteOffset, inflated.byteLength));
+        data = new DataReader(inflated);
         position = 0;
         if (!complete) {
             reader.addWarning("The compressed data is damaged.");
@@ -88,7 +88,7 @@ function dicomReadFile(reader, results) {
     // The transfer syntax is wrong often enough that it's better to look at the first element.
     // The number of its group is always small.
     let little = transferSyntax !== DICOM_EXPLICIT_BIG;
-    const group = data.dataView.getUint16(position, little), swapped = data.dataView.getUint16(position, !little);
+    const group = data.ushortAt(position, little), swapped = data.ushortAt(position, !little);
     if (group > 0xFF && swapped <= 0xFF) {
         little = !little;
     }
@@ -149,11 +149,11 @@ class DicomDataSet {
     }
 
     ushortAt(position) {
-        return this.reader.dataView.getUint16(position, this.littleEndian);
+        return this.reader.ushortAt(position, this.littleEndian);
     }
 
     uintAt(position) {
-        return this.reader.dataView.getUint32(position, this.littleEndian);
+        return this.reader.uintAt(position, this.littleEndian);
     }
 
     tagAt(position) {
@@ -301,7 +301,6 @@ class DicomDataSet {
 
     readNumbers(element, isSigned, limit) {
         const type = this.getType(element);
-        const view = this.reader.dataView, little = this.littleEndian;
         const readers = {
             US: [ 2, isSigned ? "getInt16" : "getUint16" ], SS: [ 2, "getInt16" ], OW: [ 2, "getUint16" ], UL: [ 4, "getUint32" ], SL: [ 4, "getInt32" ],
             OL: [ 4, "getUint32" ], AT: [ 4, "getUint32" ], FL: [ 4, "getFloat32" ], OF: [ 4, "getFloat32" ], FD: [ 8, "getFloat64" ], OD: [ 8, "getFloat64" ],
@@ -310,7 +309,8 @@ class DicomDataSet {
         if (readers[type]) {
             const [ size, method ] = readers[type];
             const count = Math.min(Math.floor(element.length / size), limit || Infinity);
-            return Array.from({ length: count }, (_, i) => Number(view[method](element.offset + i * size, little)));
+            const view = this.reader.viewAt(element.offset, count * size);
+            return Array.from({ length: count }, (_, i) => Number(view[method](i * size, this.littleEndian)));
         }
         const result = [];
         if (type === "IS" || type === "DS") {
@@ -772,10 +772,11 @@ class DicomImage {
     renderFloat(index) {
         const { width, height, pixelCount, floatData, dataSet } = this;
         const size = floatData.tag === DICOM_DOUBLE_PIXEL_DATA ? 8 : 4;
-        const view = this.reader.dataView, start = floatData.offset + index * pixelCount * size;
+        const start = index * pixelCount * size;
+        const view = this.reader.viewAt(floatData.offset + start, Math.min(pixelCount * size, floatData.length - start));
         const samples = new Float64Array(pixelCount);
-        for (let i = 0; i < pixelCount && start + (i + 1) * size <= floatData.offset + floatData.length; i++) {
-            const value = size === 8 ? view.getFloat64(start + i * 8, dataSet.littleEndian) : view.getFloat32(start + i * 4, dataSet.littleEndian);
+        for (let i = 0; (i + 1) * size <= view.byteLength; i++) {
+            const value = size === 8 ? view.getFloat64(i * 8, dataSet.littleEndian) : view.getFloat32(i * 4, dataSet.littleEndian);
             samples[i] = isFinite(value) ? value : 0;
         }
         return this.renderGrayscale({ width, height, components: 1, samples }, index);

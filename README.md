@@ -6,6 +6,7 @@ A universal file viewer that runs in the browser. It displays files of all kinds
 - Each file has a **Content** view, a **Structure** view, and a **Hex** view.
 - Files are recognized by their contents, even if their extension is wrong.
 - Images and other files embedded within a file (such as the thumbnail in a photo) are parsed recursively.
+- Files can be of any size, such as videos of many gigabytes. Only the parts that are needed are loaded into memory.
 - Everything is processed locally. Nothing is uploaded.
 
 The goal is to be able to open files from any format ever made, and to assist digital preservation by ensuring that obsolete formats continue to be supported, in an open-source way.
@@ -30,7 +31,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 ## How it's organized
 
 - `js/fileformats.js` contains the list of formats, and detects the format of a file.
-- `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data.
+- `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data from a file or from memory.
 - `js/formatting.js` contains functions that turn values into text, such as dates, durations, and flags.
 - `js/codecs/` contains decoders that are used by several formats: Deflate, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion.
 - `js/formats/` contains the modules that parse each format. They are loaded only when needed. Of these, `metadata.js` describes the kinds of metadata that many formats have in common (XMP, ICC profiles, and IPTC), and parses embedded images. `tiff.js` does the same for Exif.
@@ -78,6 +79,12 @@ These are classic scripts rather than ES modules, because browsers don't load mo
     ```
 
 The parse function returns a tree of `ResultNode` objects, which are key-value pairs that describe the structure of the file. They are displayed as plain text. To show a link or an image, use a `ResultLink` or `ResultImage` as the value.
+
+The reader loads parts of the file as they are used, and keeps only the most recent ones in memory. To keep this working for large files:
+
+- Skip over data that isn't needed, instead of reading it. `blobAt(offset, length)` refers to part of the file without loading it.
+- Call `bytesAt(offset, length)` only for as much as needed. Loading a whole image to decode it is fine.
+- If the structure can be found only by going through the whole file, stop after `READER_SCAN_LIMIT` bytes, and tell the user that the result is incomplete or an estimate.
 
 It can also call these methods of the reader:
 

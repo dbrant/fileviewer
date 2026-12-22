@@ -56,12 +56,20 @@ function jpgMarkerName(marker) {
 
 function parseJpg(reader) {
     const results = new ResultNode("JPEG structure");
+    const parser = new JpgParser(reader, results);
     try {
-        new JpgParser(reader, results).parse();
+        parser.parse();
     } catch (e) {
         reader.addWarning("Error while reading JPG: " + e);
     }
-    reader.setFallbackContent(() => ({ type: "bitmap", imageData: jpegDecodeToImageData(reader.bytesAt(0)) }));
+    const getContent = () => ({ type: "bitmap", pageCount: 1, getPage: () => jpegDecodeToImageData(reader.bytesAt(0)) });
+    if (parser.isLossless || parser.isJpegLs || parser.bitsPerSample > 8) {
+        // Browsers don't support these, and Chrome shows some of them as an empty image instead
+        // of reporting an error.
+        reader.setContent(getContent());
+    } else {
+        reader.setFallbackContent(getContent);
+    }
     return results;
 }
 
@@ -133,15 +141,15 @@ class JpgParser {
 
     // Finds the end of the entropy-coded data. The only markers within it are for restarting.
     skipScan(node, start) {
-        const bytes = this.reader.bytesAt(0);
+        const { reader } = this;
         let restarts = 0, position = start;
         while (true) {
-            position = bytes.indexOf(0xFF, position);
-            if (position < 0 || position + 1 >= bytes.length) {
-                position = bytes.length;
+            position = reader.indexOf([ 0xFF ], position);
+            if (position < 0 || position + 1 >= reader.length()) {
+                position = reader.length();
                 break;
             }
-            const next = bytes[position + 1];
+            const next = reader.byteAt(position + 1);
             if (next >= 0xD0 && next <= 0xD7) {
                 restarts++;
             } else if (next !== 0 && next !== 0xFF && !(this.isJpegLs && next < 0x80)) {
@@ -208,7 +216,8 @@ class JpgParser {
         this.isLossless = [ 0xC3, 0xC7, 0xCB, 0xCF ].includes(marker);
         this.isJpegLs = marker === 0xF7;
         this.componentCount = reader.byteAt(position + 5);
-        node.add("Bits per sample", reader.byteAt(position));
+        this.bitsPerSample = reader.byteAt(position);
+        node.add("Bits per sample", this.bitsPerSample);
         node.add("Width", reader.ushortBeAt(position + 3));
         node.add("Height", reader.ushortBeAt(position + 1));
         const ids = [];
@@ -372,12 +381,11 @@ class JpgParser {
         const node = results.add("Data after the image", (reader.length() - position) + " bytes");
         pictures.forEach((picture) => addEmbeddedImage(node, picture.type, reader, picture.position, picture.size));
         // Some phones append a short video.
-        for (const { bytes, start } of [ { bytes: reader.bytesAt(position), start: position } ]) {
-            for (let i = bytes.indexOf(0x66); i >= 4; i = bytes.indexOf(0x66, i + 1)) {
-                if (reader.matches(start + i, "ftyp") && reader.uintBeAt(start + i - 4) < 256) {
-                    node.add("MP4 video", "at offset " + (start + i - 4));
-                    break;
-                }
+        const searchEnd = position + READER_SCAN_LIMIT;
+        for (let i = reader.indexOf("ftyp", position + 4, searchEnd); i >= 0; i = reader.indexOf("ftyp", i + 1, searchEnd)) {
+            if (reader.uintBeAt(i - 4) < 256) {
+                node.add("MP4 video", "at offset " + (i - 4));
+                break;
             }
         }
     }

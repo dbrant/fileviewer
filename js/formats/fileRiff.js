@@ -59,14 +59,16 @@ class RiffParser {
         this.type = "";
         this.dataSize = 0;
         this.sizes = {};
+        // How much more of the frames to go through
+        this.scanLimit = READER_SCAN_LIMIT;
     }
 
     uintAt(position) {
-        return this.reader.dataView.getUint32(position, this.littleEndian);
+        return this.reader.uintAt(position, this.littleEndian);
     }
 
     ushortAt(position) {
-        return this.reader.dataView.getUint16(position, this.littleEndian);
+        return this.reader.ushortAt(position, this.littleEndian);
     }
 
     parse(results) {
@@ -297,8 +299,9 @@ class RiffParser {
     summarizeMovie(node, position, end) {
         const { reader } = this;
         const totals = new Map();
+        const scanEnd = position + this.scanLimit;
         const addAll = (from, to) => {
-            while (from + 8 <= to) {
+            while (from + 8 <= to && from < scanEnd) {
                 const id = reader.getAsciiStringAt(from, 4), size = this.uintAt(from + 4);
                 if (id === "LIST") {
                     addAll(from + 12, Math.min(to, from + 8 + size));
@@ -312,6 +315,10 @@ class RiffParser {
             }
         };
         addAll(position, end);
+        this.scanLimit = Math.max(0, scanEnd - end);
+        if (scanEnd < end) {
+            node.add("Examined", "Only the first " + (scanEnd - position) + " bytes");
+        }
         const types = { "dc": "compressed video", "db": "uncompressed video", "wb": "audio", "tx": "text", "pc": "palette change" };
         addLimited(node, totals.size, (i) => {
             const [ id, total ] = Array.from(totals)[i];

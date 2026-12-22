@@ -98,7 +98,7 @@ function parseZip(reader) {
         const preview = files.find((file) => ZIP_PREVIEW_NAMES.test(file.name) && file.size < ZIP_MAX_PREVIEW_SIZE);
         const data = preview ? zip.extract(preview) : null;
         if (data) {
-            const image = new DataReader(new DataView(data.buffer, data.byteOffset, data.byteLength));
+            const image = new DataReader(data);
             const blob = addEmbeddedImage(results, "Preview image", image, 0, data.length);
             if (blob) {
                 reader.setEmbeddedPreview(blob);
@@ -280,17 +280,19 @@ class ZipArchive {
     // Reads the headers in front of each file, for archives without a directory.
     readLocalHeaders() {
         const { reader } = this;
-        const bytes = reader.bytesAt(0);
+        const length = reader.length();
+        let searchLimit = READER_SCAN_LIMIT;
         const findNext = (from) => {
-            for (let p = bytes.indexOf(0x50, from); p >= 0; p = bytes.indexOf(0x50, p + 1)) {
-                if (bytes[p + 1] === 0x4B && ((bytes[p + 2] === 3 && bytes[p + 3] === 4) || (bytes[p + 2] === 1 && bytes[p + 3] === 2))) {
-                    return p;
-                }
+            const end = Math.min(length, from + searchLimit);
+            let p = reader.indexOf("PK", from, end);
+            while (p >= 0 && !reader.matches(p + 2, [ 3, 4 ]) && !reader.matches(p + 2, [ 1, 2 ])) {
+                p = reader.indexOf("PK", p + 1, end);
             }
-            return bytes.length;
+            searchLimit -= (p < 0 ? end : p) - from;
+            return p < 0 ? length : p;
         };
         let position = findNext(0);
-        while (reader.matches(position, [ 0x50, 0x4B, 3, 4 ]) && position + 30 <= bytes.length) {
+        while (reader.matches(position, [ 0x50, 0x4B, 3, 4 ]) && position + 30 <= length) {
             const nameLength = reader.ushortLeAt(position + 26), extraLength = reader.ushortLeAt(position + 28);
             const file = this.readCommonFields(position + 4);
             file.offset = position;
@@ -300,7 +302,7 @@ class ZipArchive {
                 // The sizes are in a record after the data.
                 position = findNext(start);
                 const end = position - (reader.matches(position - 16, [ 0x50, 0x4B, 7, 8 ]) ? 16 : 12);
-                if (position < bytes.length && end >= start) {
+                if (position < length && end >= start) {
                     file.crc = reader.uintLeAt(position - 12);
                     file.compressedSize = reader.uintLeAt(position - 8);
                     file.size = reader.uintLeAt(position - 4);

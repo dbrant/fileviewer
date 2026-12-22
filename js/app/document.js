@@ -115,8 +115,7 @@ class FileDocument {
 
     // Rejects if the file can't be read. Problems with its contents are shown as warnings.
     async load() {
-        const buffer = await this.file.arrayBuffer();
-        const reader = new DataReader(new DataView(buffer));
+        const reader = await openFileReader(this.file);
         this.format = detectFileFormat(reader, this.file.name);
         this.onChange();
 
@@ -147,14 +146,14 @@ class FileDocument {
         }
         const structureViewer = new StructureViewer(this.file, this.format, structure, reader.warnings);
         this.addView("structure", structureViewer);
-        this.addView("hex", new HexViewer(reader.dataView));
+        this.addView("hex", new HexViewer(reader));
 
         this.loading = false;
         this.placeholder.remove();
         if (contentViewer) {
             this.showView("content");
         } else {
-            this.showView(this.format === UnknownFileFormat && buffer.byteLength > 0 ? "hex" : "structure");
+            this.showView(this.format === UnknownFileFormat && this.file.size > 0 ? "hex" : "structure");
         }
     }
 
