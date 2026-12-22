@@ -111,6 +111,19 @@ const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/j
 // Formats are tested in this order.
 var FileFormatList = [
 
+    // Starts with the name of a file, which could look like the signature of any other format. So this
+    // needs to come first.
+    new FileFormat({
+        name: "TAR",
+        description: "Unix archive of files (tape archive).",
+        extensions: [ "tar", "ova" ],
+        useExtension: true,
+        wikiTitle: "Tar (computing)",
+        scripts: [ "codecs/compression.js", "formats/tiff.js", "formats/fileTar.js" ],
+        detect: function(reader) { return looksLikeTar(reader, 0); },
+        parse: function(reader) { return parseTar(reader); }
+    }),
+
     new FileFormat({
         name: "DICOM",
         description: "DICOM (Digital Imaging and Communications in Medicine) image.",
@@ -774,6 +787,26 @@ var UnknownFileFormat = new FileFormat({
     name: "Unknown",
     description: "Unknown file type"
 });
+
+// Checks for the header of a file in a TAR archive. Only newer variants have a signature, but all of
+// them have a checksum, for which the checksum itself is counted as spaces.
+function looksLikeTar(reader, offset) {
+    const bytes = reader.bytesAt(offset, 512);
+    const match = bytes.length === 512 && /^[ \0]*([0-7]+)([ \0]|$)/.exec(String.fromCharCode(...bytes.subarray(148, 156)));
+    if (!match) {
+        return false;
+    }
+    let sum = 8 * 0x20, signedSum = sum;
+    for (let i = 0; i < 512; i++) {
+        if (i < 148 || i >= 156) {
+            sum += bytes[i];
+            // Some old programs count bytes as signed.
+            signedSum += bytes[i] < 0x80 ? bytes[i] : bytes[i] - 256;
+        }
+    }
+    const expected = parseInt(match[1], 8);
+    return expected === sum || expected === signedSum;
+}
 
 // A file without a header starts with an element of group 2 or 8. The element's number is small, and
 // it's followed by either its type or its length. The first two elements are in the same group.
