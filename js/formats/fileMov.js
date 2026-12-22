@@ -15,14 +15,14 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseMov(reader)
 {
 	var results = new ResultNode("MOV structure");
 	try {
 		var stream = new DataStream(reader);
         movProcessChunks(stream, stream.length(), "", results);
 	} catch(e) {
-		console.log("Error while reading MOV: " + e);
+		reader.addWarning("Error while reading MOV: " + e);
 	}
 	return results;
 }
@@ -59,10 +59,9 @@ function movProcessChunks(stream, maxLen, parentChunk, results) {
                     node.addResult(parseJpgStructure(stream.reader, covrPosition));
                 }
 
-                var thumbString = "data:image/png;base64," + base64FromArrayBuffer(stream.reader.dataView.buffer, covrPosition, chunkLength - 16);
-                var thumbHtml = "<img class='previewImage' src='" + thumbString + "' />";
-                node.add("Image", thumbHtml);
-                stream.reader.onGetPreviewImage(thumbString);
+                var coverBlob = stream.reader.blobAt(covrPosition, chunkLength - 8);
+                node.add("Image", new ResultImage(coverBlob));
+                stream.reader.setEmbeddedPreview(coverBlob);
 
             } else if (movAsciiableChunks.indexOf(parentChunk) >= 0) {
                 var numAsciiBytes = chunkLength - 8;

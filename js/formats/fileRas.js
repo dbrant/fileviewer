@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseRas(reader)
 {
 	var results = new ResultNode("RAS structure");
 	try {
@@ -197,10 +197,10 @@ function parseFormat(reader)
             // give a partial image, in case of error or eof
         }
 
-        reader.onGetPreviewBitmap(bmpDataId);
+        reader.setContent({ type: "bitmap", imageData: bmpDataId });
 
     } catch(e) {
-		console.log("Error while reading RAS: " + e);
+		reader.addWarning("Error while reading RAS: " + e);
 	}
 	return results;
 }

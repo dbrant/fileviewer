@@ -15,11 +15,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-function parseFormat(reader)
-{
-    return parseJpgStructure(reader);
-}
-
 function parseJpgStructure(reader, offset)
 {
     var results = new ResultNode("JPEG structure");
@@ -152,7 +147,7 @@ function parseJpgStructure(reader, offset)
                                 duckyPtr += duckLen;
                             }
                         } catch(e) {
-                            console.log("Error while reading Ducky: " + e);
+                            reader.addWarning("Error while reading Ducky: " + e);
                         }
                     }
                     else if ((segmentType == 0xE0) && (reader.getAsciiStringAt(position, 4) == "JFIF"))
@@ -178,7 +173,7 @@ function parseJpgStructure(reader, offset)
             }
         }
     } catch(e) {
-        console.log("Error while reading JPG: " + e);
+        reader.addWarning("Error while reading JPG: " + e);
     }
     return results;
 }

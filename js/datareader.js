@@ -18,20 +18,55 @@
 var DataReader = function(dView) {
     this.dataView = dView;
 
-    this.getCanvasContext = function() {
-        // override me
+    // What the format module produced, besides the structure tree that it returns.
+    this.content = null;
+    this.embeddedPreview = null;
+    this.warnings = [];
+
+    // Sets what gets displayed for this file. The content's type selects the viewer
+    // (see ContentViewers in js/app/document.js).
+    this.setContent = function(content) {
+        this.content = content;
+    };
+
+    // Offers an image found inside the file (thumbnail, cover art), which is displayed
+    // if the file itself can't be.
+    this.setEmbeddedPreview = function(blob) {
+        this.embeddedPreview = blob;
+    };
+
+    // Reports a problem to the user.
+    this.addWarning = function(message) {
+        message = message.toString().replace(/RangeError: Offset is outside.*/, "Unexpected end of data.");
+        if (this.warnings.indexOf(message) < 0) {
+            this.warnings.push(message);
+        }
     };
 
     this.createImageData = function(bmpWidth, bmpHeight) {
-        return this.getCanvasContext().createImageData(bmpWidth, bmpHeight);
+        return new ImageData(bmpWidth, bmpHeight);
     };
 
-    this.onGetPreviewImage = function(imageSrc) {
-        // override me
+    // Returns part of the file as a Blob, clamped to the bounds of the file.
+    this.blobAt = function(offset, length, mimeType) {
+        var start = Math.min(offset, this.length());
+        var size = Math.max(0, Math.min(length, this.length() - start));
+        return new Blob([ new Uint8Array(this.dataView.buffer, this.dataView.byteOffset + start, size) ], { type: mimeType || "" });
     };
 
-    this.onGetPreviewBitmap = function(imageData) {
-        // override me
+    // Checks for a signature, given as an ASCII string or an array of bytes.
+    // Returns false if it would extend past the end of the file.
+    this.matches = function(offset, signature) {
+        if (offset + signature.length > this.length()) {
+            return false;
+        }
+        for (var i = 0; i < signature.length; i++) {
+            var expected = typeof signature === "string" ? signature.charCodeAt(i) : signature[i];
+            if (this.byteAt(offset + i) !== expected) {
+                return false;
+            }
+        }
+        return true;
     };
 
     this.length = function() {
@@ -315,57 +350,12 @@ function uintToShortsLe(value) {
     return shorts;
 }
 
+function wikipediaUrl(title) {
+    return "https://en.wikipedia.org/wiki/" + encodeURIComponent(title.replace(/ /g, "_"));
+}
+
 function wikiLinkifyString(str) {
-    return "<a href='https://en.wikipedia.org/wiki/" + str + "' target='_blank'>" + str + "</a>";
+    var title = str.replace(/\0/g, "").trim();
+    return new ResultLink(title, title.length > 0 ? wikipediaUrl(title) : "");
 }
 
-
-function base64FromArrayBuffer(arrayBuffer, bOffset, bLength) {
-    var base64    = '';
-    var encodings = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-    var bytes         = new Uint8Array(arrayBuffer, bOffset, bLength);
-    var byteLength    = bLength || bytes.byteLength;
-    var byteRemainder = byteLength % 3;
-    var mainLength    = byteLength - byteRemainder;
-
-    var a, b, c, d;
-    var chunk;
-
-    // Main loop deals with bytes in chunks of 3
-    for (var i = 0; i < mainLength; i = i + 3) {
-        // Combine the three bytes into a single integer
-        chunk = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
-
-        // Use bitmasks to extract 6-bit segments from the triplet
-        a = (chunk & 16515072) >> 18; // 16515072 = (2^6 - 1) << 18
-        b = (chunk & 258048)   >> 12; // 258048   = (2^6 - 1) << 12
-        c = (chunk & 4032)     >>  6; // 4032     = (2^6 - 1) << 6
-        d = chunk & 63;               // 63       = 2^6 - 1
-
-        // Convert the raw binary segments to the appropriate ASCII encoding
-        base64 += encodings[a] + encodings[b] + encodings[c] + encodings[d]
-    }
-
-    // Deal with the remaining bytes and padding
-    if (byteRemainder == 1) {
-        chunk = bytes[mainLength];
-
-        a = (chunk & 252) >> 2; // 252 = (2^6 - 1) << 2
-
-        // Set the 4 least significant bits to zero
-        b = (chunk & 3)   << 4; // 3   = 2^2 - 1
-
-        base64 += encodings[a] + encodings[b] + '==';
-    } else if (byteRemainder == 2) {
-        chunk = (bytes[mainLength] << 8) | bytes[mainLength + 1];
-
-        a = (chunk & 64512) >> 10; // 64512 = (2^6 - 1) << 10
-        b = (chunk & 1008)  >>  4; // 1008  = (2^6 - 1) << 4
-
-        // Set the 2 least significant bits to zero
-        c = (chunk & 15)    <<  2; // 15    = 2^4 - 1
-
-        base64 += encodings[a] + encodings[b] + encodings[c] + '=';
-    }
-    return base64;
-}

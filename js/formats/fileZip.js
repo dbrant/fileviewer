@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseZip(reader)
 {
 	var results = new ResultNode("ZIP structure");
 	try {
@@ -31,7 +31,7 @@ function parseFormat(reader)
                 mimeType = zipInfo.mimeType;
             }
         } catch (e) {
-            console.log("Error while reading ZIP contents: " + e);
+            reader.addWarning("Error while reading ZIP contents: " + e);
         }
 
         var fileExt = "ZIP";
@@ -91,7 +91,7 @@ function parseFormat(reader)
         results.addResult(contentResults);
 
     } catch(e) {
-		console.log("Error while reading ZIP: " + e);
+		reader.addWarning("Error while reading ZIP: " + e);
 	}
 	return results;
 }

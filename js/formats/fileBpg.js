@@ -19,23 +19,22 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseBpg(reader)
 {
 	var results = new ResultNode("BPG structure");
 	try {
 
-        var img = new BPGDecoder(reader.getCanvasContext());
+        var img = new BPGDecoder(reader);
         img.load(reader.dataView.buffer);
         if (img.imageData !== undefined) {
-            console.log("Got bitmap from BPG decoder...");
 
             results.add("Width", img.imageData.width);
             results.add("Height", img.imageData.height);
-            reader.onGetPreviewBitmap(img.imageData);
+            reader.setContent({ type: "bitmap", imageData: img.imageData });
         }
 
 	} catch(e) {
-		console.log("Error while reading BPG: " + e);
+		reader.addWarning("Error while reading BPG: " + e);
 	}
 	return results;
 }

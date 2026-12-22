@@ -1,36 +1,90 @@
-# fileviewer.js
-Javascript framework for parsing and viewing the internal binary structure of various file formats.
+# File Viewer
 
-This allows the user to drag and drop local files onto the browser, and see a complete breakdown of the file's binary structure (using the FileReader API found in modern browsers). This also implies that we can:
-- Decode and display graphics formats not supported natively by the browser.
-- Show all kinds of metadata from files, such as Exif data from photos.
-- Detect the correct internal format of the file, even if its extension is wrong.
-- Assist digital preservation experts by ensuring that obsolete formats continue to be supported, in an open-source way.
+A universal file viewer that runs in the browser. It displays files of all kinds, including formats that browsers don't support natively, and shows a complete breakdown of each file's internal structure and metadata.
+
+- Open any number of files at once, each in its own tab. Drag and drop them, paste them, or use the File menu.
+- Each file has a **Content** view, a **Structure** view, and a **Hex** view.
+- Files are recognized by their contents, even if their extension is wrong.
+- Images and other files embedded within a file (such as the thumbnail in a photo) are parsed recursively.
+- Everything is processed locally. Nothing is uploaded.
+
+The goal is to be able to open files from any format ever made, and to assist digital preservation by ensuring that obsolete formats continue to be supported, in an open-source way.
 
 Available at http://dbrant.github.io/fileviewer/
 
+## Running it
+
+There is nothing to build or install, and there are no dependencies. Open `index.html` in a browser, or put the files on any web server.
+
 ## Current support
 
-This currently supports the following formats: AMR, BMP, BPG, DICOM, GIF, JPG, MOV, MP3, OGG (OGA, OGV), OLE, PCX, PNG, PNM (PPM, PGM, PBM), PSD, RAF, RAR, RAS, RIFF, SGI, TGA, TIFF, WEBP, XPM, ZIP.
+The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, OLE, RAR, TIFF (in most browsers), and ZIP. For PSD, RAF, and some TIFF files, the content is the preview image that is embedded in the file.
 
-## Adding a custom format
+## How it's organized
 
-This framework is intended to be extensible. That is, I've tried to make it as easy as possible to add a new file format:
-- If you look in the `fileformats.js` file, you'll see the master `FileFormatList` structure that is composed of `FileFormat` objects.
-- Make a duplicate of one of the `FileFormat` objects, and add it to the end of the `FileFormatList` structure.
-- The parameters for the `FileFormat` are as follows, in order:
-    - File extension associated with this format.
-    - Short description of this format (preferably without HTML).
-    - Long description of this format (HTML encouraged).
-    - List of scripts to be loaded for processing this format. One of these scripts must contain a `parseFormat` function (see below).
-    - Detector function for detecting whether a given file matches this format. This is where you can test the first few bytes of the file for any "magic" header that positively identifies the file as having your format. Return `true` for a positive match, or `false` otherwise.
+- `js/fileformats.js` contains the list of formats, and detects the format of a file.
+- `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data.
+- `js/formats/` contains the modules that parse each format. They are loaded only when needed.
+- `js/viewers/` contains the viewers that display content of a certain type, such as images or text.
+- `js/app/` contains the application itself: menus, tabs, and settings.
 
-### The `parseFormat` function
+These are classic scripts rather than ES modules, because browsers don't load modules from local files. This means that top-level names are shared between all scripts, so start the names in a format module with the name of the format.
 
-At least one of the scripts for processing your file format must contain a `parseFormat` function, with a single parameter that will be a `DataReader` object (see `datareader.js`).
-The `DataReader` provides convenient, abstract methods for reading all kinds of data fields (in either endianness) from the file, at absolute offsets. You can also create a `DataStream` object (with a `DataReader` in the constructor) and read data sequentially, as in a stream.
+## Adding a format
 
-The return value of the `parseFormat` function must be an instance of `ResultNode`, which is a key-value pair object (both of which are strings, which can contain HTML), which will be displayed in the output page. A `ResultNode` can have child `ResultNode`s, meaning that you can create a tree of resulting key-value pairs that fully describe the binary format that you're parsing.
+1. Create a module in `js/formats/` with a function that parses the format:
+
+    ```js
+    function parseXyz(reader) {
+        var results = new ResultNode("XYZ structure");
+        try {
+            var stream = new DataStream(reader, 4);
+            var width = stream.readUShortLe();
+            var height = stream.readUShortLe();
+            results.add("Width", width);
+            results.add("Height", height);
+
+            var image = reader.createImageData(width, height);
+            // ...decode the pixels into image.data...
+            reader.setContent({ type: "bitmap", imageData: image });
+        } catch (e) {
+            reader.addWarning("Error while reading XYZ: " + e);
+        }
+        return results;
+    }
+    ```
+
+2. Add it to `FileFormatList` in `js/fileformats.js`. The properties are documented there.
+
+    ```js
+    new FileFormat({
+        name: "XYZ",
+        description: "XYZ Paint image.",
+        extensions: [ "xyz" ],
+        wikiTitle: "XYZ (file format)",
+        scripts: [ "fileXyz.js" ],
+        detect: function(reader) { return reader.matches(0, "XYZ1"); },
+        parse: function(reader) { return parseXyz(reader); }
+    }),
+    ```
+
+The parse function returns a tree of `ResultNode` objects, which are key-value pairs that describe the structure of the file. They are displayed as plain text. To show a link or an image, use a `ResultLink` or `ResultImage` as the value.
+
+It can also call these methods of the reader:
+
+- `setContent(content)` provides something to display. The types are:
+    - `{ type: "bitmap", imageData }` for decoded pixels.
+    - `{ type: "image", blob }` for an image that the browser can decode, including SVG. A format that is converted to vector graphics can use this.
+    - `{ type: "text", text }` for plain text.
+    - `{ type: "audio", blob }` and `{ type: "video", blob }` for media that the browser can play.
+- `setEmbeddedPreview(blob)` provides an image that was found inside the file, to display if there's nothing better.
+- `addWarning(message)` tells the user about a problem.
+
+If the browser can display the format by itself, set the format's `native` property instead of calling `setContent`.
+
+## Adding a viewer
+
+To display a new type of content, such as rich text, add a class to `js/viewers/`, include it in `index.html`, and list it in `ContentViewers` in `js/app/document.js`, where the methods it needs are documented.
 
 ----
 

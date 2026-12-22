@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseRiff(reader)
 {
 	var results = new ResultNode("RIFF structure");
 	try {
@@ -59,7 +59,7 @@ function parseFormat(reader)
         }
 
     } catch(e) {
-		console.log("Error while reading RIFF: " + e);
+		reader.addWarning("Error while reading RIFF: " + e);
 	}
 	return results;
 }

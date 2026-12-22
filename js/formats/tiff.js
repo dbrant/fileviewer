@@ -465,7 +465,7 @@ function tiffReadStream(reader, position, results, sendThumbnailToPreview) {
         var exifTagList = getTiffInfo(exifStream, 0);
         tiffPopulateResults(reader, position, exifTagList, results, sendThumbnailToPreview);
     } catch(e) {
-        console.log("Error while reading Exif: " + e);
+        reader.addWarning("Error while reading Exif: " + e);
     }
 }
 
@@ -497,14 +497,15 @@ function tiffPopulateResults(reader, position, exifTagList, results, sendThumbna
                 if (gpsW) {
                     gpsLongitude = -gpsLongitude;
                 }
-                node.add("<a target='_blank' href='https://www.openstreetmap.org/?mlat=" + gpsLatitude.toString() + "&mlon=" + gpsLongitude.toString() + "&zoom=" + zoom.toString() + "'>View on OpenStreetMap</a>");
-                node.add("<a target='_blank' href='https://maps.wikimedia.org/#" + zoom.toString() + "/" + gpsLatitude.toString() + "/" + gpsLongitude.toString() + "'>View on Wikimedia Maps</a>");
-                node.add("<a target='_blank' href='https://maps.google.com/maps?ll=" + gpsLatitude.toString() + "," + gpsLongitude.toString() + "&q=" + gpsLatitude.toString() + "," + gpsLongitude.toString() + "&hl=en&t=m&z=" + zoom.toString() + "'>View on Google Maps</a>");
+                var latLong = gpsLatitude + ", " + gpsLongitude;
+                node.add("OpenStreetMap", new ResultLink(latLong, "https://www.openstreetmap.org/?mlat=" + gpsLatitude + "&mlon=" + gpsLongitude + "&zoom=" + zoom));
+                node.add("Wikimedia Maps", new ResultLink(latLong, "https://maps.wikimedia.org/#" + zoom + "/" + gpsLatitude + "/" + gpsLongitude));
+                node.add("Google Maps", new ResultLink(latLong, "https://maps.google.com/maps?ll=" + gpsLatitude + "," + gpsLongitude + "&q=" + gpsLatitude + "," + gpsLongitude + "&hl=en&t=m&z=" + zoom));
                 gpsLatitude = 0;
                 gpsLongitude = 0;
             }
         } catch (e) {
-            console.log("Warning: failed to process GPS coordinates: " + e);
+            reader.addWarning("Failed to process GPS coordinates: " + e);
         }
 
         if (exifTagList[i].tagID == 513) {
@@ -515,11 +516,10 @@ function tiffPopulateResults(reader, position, exifTagList, results, sendThumbna
         }
         if (thumbOffset > 0 && thumbLength > 0) {
             thumbOffset += position;
-            var thumbString = "data:image/png;base64," + base64FromArrayBuffer(reader.dataView.buffer, thumbOffset, thumbLength);
-            var thumbHtml = "<img class='previewImage' src='" + thumbString + "' />";
-            var thumbResult = results.add("Thumbnail", thumbHtml);
+            var thumbBlob = reader.blobAt(thumbOffset, thumbLength);
+            var thumbResult = results.add("Thumbnail", new ResultImage(thumbBlob));
             if (sendThumbnailToPreview) {
-                reader.onGetPreviewImage(thumbString);
+                reader.setEmbeddedPreview(thumbBlob);
             }
             thumbResult.addResult(parseJpgStructure(reader, thumbOffset));
             thumbOffset = 0;
@@ -814,7 +814,7 @@ var _tiffMainIfdTags = function() {
 
     this.keys[512] = "JPEG proc";
     this.keys[513] = "Thumbnail offset";
-    this.keys[514] = "Thunbmail size";
+    this.keys[514] = "Thumbnail size";
     this.keys[515] = "JPEG restart interval";
     this.keys[517] = "JPEG lossless predictors";
     this.keys[518] = "JPEG point transforms";

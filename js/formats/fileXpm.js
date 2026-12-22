@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-function parseFormat(reader)
+function parseXpm(reader)
 {
 	var results = new ResultNode("XPM structure");
     try {
@@ -140,11 +140,10 @@ function parseFormat(reader)
             // give a partial image in case of error or eof
         }
 
-        reader.onGetPreviewBitmap(bmpDataId);
+        reader.setContent({ type: "bitmap", imageData: bmpDataId });
 
     } catch(e) {
-        console.log("Error while reading XPM: " + e);
-        throw e;
+        reader.addWarning("Error while reading XPM: " + e);
     }
     return results;
 }

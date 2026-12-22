@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseSgi(reader)
 {
 	var results = new ResultNode("SGI structure");
 	try {
@@ -229,10 +229,10 @@ function parseFormat(reader)
             // give a partial image, in case of error or eof
         }
 
-        reader.onGetPreviewBitmap(bmpDataId);
+        reader.setContent({ type: "bitmap", imageData: bmpDataId });
 
     } catch(e) {
-		console.log("Error while reading SGI: " + e);
+		reader.addWarning("Error while reading SGI: " + e);
 	}
 	return results;
 }

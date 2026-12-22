@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseBmp(reader)
 {
 	var results = new ResultNode("BMP structure");
 	try {
@@ -32,7 +32,7 @@ function parseFormat(reader)
         results.add("Height", imgHeight);
 
     } catch(e) {
-		console.log("Error while reading BMP: " + e);
+		reader.addWarning("Error while reading BMP: " + e);
 	}
 	return results;
 }

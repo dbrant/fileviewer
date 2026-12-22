@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseRar(reader)
 {
 	var results = new ResultNode("RAR structure");
 	try {
@@ -51,7 +51,7 @@ function parseFormat(reader)
         }
 
     } catch(e) {
-		console.log("Error while reading RAR: " + e);
+		reader.addWarning("Error while reading RAR: " + e);
 	}
 	return results;
 }

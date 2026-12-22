@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseAmr(reader)
 {
 	var results = new ResultNode("AMR structure");
 	try {
@@ -53,7 +53,7 @@ function parseFormat(reader)
         results.add("Channels", numChannels);
 
     } catch(e) {
-		console.log("Error while reading AMR: " + e);
+		reader.addWarning("Error while reading AMR: " + e);
 	}
 	return results;
 }

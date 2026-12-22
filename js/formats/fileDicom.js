@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseDicom(reader)
 {
 	var results = new ResultNode("DICOM structure");
 	try {
@@ -36,7 +36,6 @@ function parseFormat(reader)
 
         //read the meta-group, and determine stuff from it
         var metaGroupLen = stream.readUIntLe();
-        console.log("group len: " + metaGroupLen);
         if (metaGroupLen > 10000) {
             throw "Meta group is a bit too long. May not be a valid DICOM file.";
         }
@@ -185,7 +184,6 @@ function parseFormat(reader)
 
         if ((reader.byteAt(stream.position) == 0xFF) && (reader.byteAt(stream.position + 1) == 0xD8) && (reader.byteAt(stream.position + 2) == 0xFF))
         {
-            console.log(">> it's a JPG file!");
             return results;
         }
 
@@ -296,10 +294,10 @@ function parseFormat(reader)
             // give a partial image, in case of error or eof
         }
 
-        reader.onGetPreviewBitmap(bmpDataId);
+        reader.setContent({ type: "bitmap", imageData: bmpDataId });
 
     } catch(e) {
-		console.log("Error while reading DICOM: " + e);
+		reader.addWarning("Error while reading DICOM: " + e);
 	}
 	return results;
 }
@@ -437,10 +435,10 @@ function dicomSkipElement(stream, groupNumber, elementNumber, bigEndian, explici
                 {
                     var tempShort = dicomGetShort(stream, groupNumber, bigEndian);
                     if (tempShort != 0xFFFE)
-                        console.log("Warning: incorrect signature for SQ field.");
+                        stream.reader.addWarning("Incorrect signature for SQ field.");
                     tempShort = dicomGetShort(stream, groupNumber, bigEndian);
                     if (tempShort != 0xE000)
-                        console.log("Warning: incorrect signature for SQ field.");
+                        stream.reader.addWarning("Incorrect signature for SQ field.");
                     len = dicomGetInt(stream, groupNumber, bigEndian);
                 }
                 else

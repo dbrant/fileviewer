@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseTga(reader)
 {
 	var results = new ResultNode("TGA structure");
 	try {
@@ -358,10 +358,10 @@ function parseFormat(reader)
             // give a partial image, in case of error or eof
         }
 
-        reader.onGetPreviewBitmap(bmpDataId);
+        reader.setContent({ type: "bitmap", imageData: bmpDataId });
 
     } catch(e) {
-		console.log("Error while reading TGA: " + e);
+		reader.addWarning("Error while reading TGA: " + e);
 	}
 	return results;
 }

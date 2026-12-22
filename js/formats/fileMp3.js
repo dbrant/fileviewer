@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseMp3(reader)
 {
 	var results = new ResultNode("ID3 structure");
 	try {
@@ -35,15 +35,14 @@ function parseFormat(reader)
                     node.addResult(parseJpgStructure(reader, frames[i].apicAbsoluteLocation));
                 }
 
-                var thumbString = "data:image/png;base64," + base64FromArrayBuffer(reader.dataView.buffer, frames[i].apicAbsoluteLocation, frames[i].apicSize);
-                var thumbHtml = "<img class='previewImage' src='" + thumbString + "' />";
-                node.add("Image", thumbHtml);
-                stream.reader.onGetPreviewImage(thumbString);
+                var coverBlob = reader.blobAt(frames[i].apicAbsoluteLocation, frames[i].apicSize);
+                node.add("Image", new ResultImage(coverBlob));
+                reader.setEmbeddedPreview(coverBlob);
             }
         }
 
 	} catch(e) {
-		console.log("Error while reading ID3: " + e);
+		reader.addWarning("Error while reading ID3: " + e);
 	}
 	return results;
 }

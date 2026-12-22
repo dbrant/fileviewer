@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parsePsd(reader)
 {
 	var results = new ResultNode("PSD structure");
 	try {
@@ -82,10 +82,10 @@ function parseFormat(reader)
             // give a partial image, in case of error or eof
         }
 
-        //reader.onGetPreviewBitmap(bmpDataId);
+        //reader.setContent({ type: "bitmap", imageData: bmpDataId });
 
     } catch (e) {
-		console.log("Error while reading PSD: " + e);
+		reader.addWarning("Error while reading PSD: " + e);
 	}
 	return results;
 }
@@ -164,10 +164,9 @@ function psdParseImageResources(reader, results, imageResourceOffset, imageResou
                 var thumbOffset = stream.position;
                 if (stream.reader.byteAt(thumbOffset) == 0xFF && stream.reader.byteAt(thumbOffset + 1) == 0xD8) {
                     // very likely a JPEG thumbnail
-                    var thumbString = "data:image/png;base64," + base64FromArrayBuffer(reader.dataView.buffer, thumbOffset, thumbnailInfo.size);
-                    var thumbHtml = "<img class='previewImage' src='" + thumbString + "' />";
-                    node.add("Thumbnail", thumbHtml);
-                    reader.onGetPreviewImage(thumbString);
+                    var thumbBlob = reader.blobAt(thumbOffset, thumbnailInfo.compressedSize);
+                    node.add("Thumbnail", new ResultImage(thumbBlob));
+                    reader.setEmbeddedPreview(thumbBlob);
                     node.addResult(parseJpgStructure(reader, thumbOffset));
                 }
 
@@ -184,7 +183,7 @@ function psdParseImageResources(reader, results, imageResourceOffset, imageResou
             }
         }
     } catch(e) {
-        console.log("Error while reading PSD image resources: " + e);
+        reader.addWarning("Error while reading PSD image resources: " + e);
     }
 }
 

@@ -15,11 +15,6 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
-{
-    return parsePngStructure(reader);
-}
-
 function parsePngStructure(reader, offset) {
     var results = new ResultNode("PNG structure");
     try {
@@ -60,7 +55,7 @@ function parsePngStructure(reader, offset) {
             }
         }
     } catch(e) {
-        console.log("Error while reading PNG: " + e);
+        reader.addWarning("Error while reading PNG: " + e);
     }
     return results;
 }

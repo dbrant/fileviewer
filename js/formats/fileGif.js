@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseGif(reader)
 {
 	var results = new ResultNode("GIF structure");
 	try {
@@ -24,7 +24,7 @@ function parseFormat(reader)
 
         var gifMagic = stream.readAsciiString(6);
         if (gifMagic.indexOf("GIF") < 0) {
-            return;
+            return results;
         }
         results.add("GIF Version", gifMagic);
 
@@ -111,7 +111,7 @@ function parseFormat(reader)
         }
 
 	} catch(e) {
-		console.log("Error while reading GIF: " + e);
+		reader.addWarning("Error while reading GIF: " + e);
 	}
 	return results;
 }

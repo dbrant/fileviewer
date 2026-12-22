@@ -1,314 +1,72 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset=utf-8>
-    <meta name="theme-color" content="#557755" />
-    <title>FileViewer</title>
-    <link rel="shortcut icon" href="favicon.ico" />
-    <link rel="stylesheet" href="main.css" />
-    <script>(function(){var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t)})()</script>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Dancing Script:400&amp;subset=latin" type="text/css" />
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/1.12.0/jquery.min.js"></script>
-    <script>
-
-        $(document).ready(function() {
-            initThemeSwitcher();
-            setStatus("Loading...");
-            downloadScripts([ "fileformats.js", "datareader.js" ], onAllScriptsLoaded);
-        });
-
-        function initThemeSwitcher() {
-            var switcher = document.getElementById('themeSwitcher');
-            var buttons = switcher.querySelectorAll('.theme-btn');
-            var saved = localStorage.getItem('theme') || 'auto';
-            buttons.forEach(function(btn) {
-                btn.classList.toggle('active', btn.getAttribute('data-theme') === saved);
-                btn.addEventListener('click', function() {
-                    var theme = this.getAttribute('data-theme');
-                    buttons.forEach(function(b) { b.classList.remove('active'); });
-                    this.classList.add('active');
-                    if (theme === 'auto') {
-                        document.documentElement.removeAttribute('data-theme');
-                        localStorage.removeItem('theme');
-                    } else {
-                        document.documentElement.setAttribute('data-theme', theme);
-                        localStorage.setItem('theme', theme);
-                    }
-                });
-            });
-        }
-
-        function downloadScripts(scripts, callbackFunc) {
-            if (scripts.length == 0) {
-                callbackFunc();
-                return;
-            }
-            var script = document.createElement('script');
-            script.src = "js/" + scripts.shift();
-            console.log("downloading script: " + script.src);
-            script.onload = function(){
-                downloadScripts(scripts, callbackFunc);
-            };
-            document.head.appendChild(script);
-        }
-
-        function onAllScriptsLoaded() {
-            var holder = $("#holder");
-
-            if (typeof window.FileReader === 'undefined') {
-                setStatus('Error: File API and/or FileReader API not supported.');
-                $("#topContainer").hide();
-                return;
-            } else {
-                setStatus("");
-            }
-
-            $("#fileBrowseInput").on("change", function(event) {
-                processFile(event.target.files[0]);
-            });
-            $("#fileBrowseButton").on("click", function(event) {
-                document.getElementById("fileBrowseInput").click();
-            });
-
-            $("#savePngLink").on("click", function(event) {
-                $("#savePngLink")[0].href = $("#previewCanvas")[0].toDataURL("image/png");
-            });
-            $("#saveJpgLink").on("click", function(event) {
-                $("#saveJpgLink")[0].href = $("#previewCanvas")[0].toDataURL("image/jpeg");
-            });
-
-            $("#supportedFormats").html(getSupportedFormats());
-
-            holder.on("dragover", function(event) {
-                        event.preventDefault();
-                        if(!holder.hasClass("dragover")) {
-                            holder.addClass("hover");
-                        }
-                    })
-                    .on("dragend", function(event) {
-                        event.preventDefault();
-                        holder.removeClass("hover");
-                    })
-                    .on("dragleave", function(event) {
-                        event.preventDefault();
-                        holder.removeClass("hover");
-                    })
-                    .on("drop", function(event) {
-                        event.preventDefault();
-                        holder.removeClass("hover");
-                        if (!event.originalEvent.dataTransfer) {
-                            console.log("No data found in dropped object.");
-                            return;
-                        }
-                        processFile(event.originalEvent.dataTransfer.files[0]);
-                    });
-        }
-
-        function processFile(file) {
-            setStatus("");
-            if(file == null){
-                setStatus("Whatever was dropped is not a file.");
-                return;
-            }
-            var reader = new FileReader();
-            reader.onload = function (event) {
-                var buf = event.target.result;
-                var dataView = new DataView(buf);
-                var reader = new DataReader(dataView);
-
-                $("#drophint").hide();
-                $("#previewCanvas").show();
-                clearCanvas();
-
-                reader.onGetPreviewImage = function(imageSrc) {
-                    if ( !format.canPreviewNatively) {
-                        drawImageOnCanvas(imageSrc);
-                    }
-                };
-                reader.onGetPreviewBitmap = function(imageData) {
-                    resizeCanvas(imageData.width, imageData.height);
-                    var context = $("#previewCanvas")[0].getContext('2d');
-                    context.putImageData(imageData, 0, 0);
-                };
-                reader.getCanvasContext = function() {
-                    return $("#previewCanvas")[0].getContext('2d');
-                };
-
-                var format = detectFileFormat(reader);
-                if (format == null) {
-                    format = detectFileFormatByExt(file.name);
-                }
-                if (format == null) {
-                    format = UnknownFileFormat;
-                }
-
-                layoutFileInfo(file, format);
-
-                parseFormat = undefined;
-                if (!format.parseFunc) {
-                    if (format.detectScripts) {
-                        downloadScripts(format.detectScripts, function () {
-                            format.parseFunc = parseFormat;
-                            layoutParseResults(format.parseFunc(reader));
-                        });
-                    } else {
-                        layoutParseResults(new ResultNode());
-                    }
-                } else {
-                    console.log("using cached script...");
-                    layoutParseResults(format.parseFunc(reader));
-                }
-
-                if (format.canPreviewNatively) {
-                    console.log("previewing natively...");
-                    var urlReader = new FileReader();
-                    urlReader.onload = function (event) {
-                        console.log("drawing image...");
-                        drawImageOnCanvas(event.target.result);
-                    };
-                    urlReader.readAsDataURL(file);
-                }
-            };
-            reader.readAsArrayBuffer(file);
-        }
-
-        function setStatus(status) {
-            var fileReaderStatus = $("#fileReaderStatus");
-            if (status.length > 0) {
-                fileReaderStatus.show();
-                fileReaderStatus.html(status);
-            } else {
-                fileReaderStatus.hide();
-            }
-        }
-
-        function drawImageOnCanvas(imageSrc) {
-            var img = new Image;
-            img.src = imageSrc;
-            img.onload = function() {
-                resizeCanvas(img.width, img.height);
-                $("#previewCanvas")[0].getContext('2d').drawImage(img, 0, 0);
-            };
-        }
-
-        function resizeCanvas(width, height) {
-            var canvas = $("#previewCanvas")[0];
-            canvas.width = width;
-            canvas.height = height;
-            var scaledHeight = height > 320 ? 320 : height;
-            var scaledWidth = width * (scaledHeight / height);
-            canvas.style.width = scaledWidth.toString() + "px";
-            canvas.style.height = scaledHeight.toString() + "px";
-        }
-
-        function clearCanvas() {
-            var canvas = $("#previewCanvas")[0];
-            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-        }
-
-        function getKeyValueInfoItem(key, value) {
-            var result = "<li>";
-            result += "<span class='infoKey'>" + key + "</span>";
-            if (value.length > 0) {
-                result += ": <span class='infoValue'>" + value + "</span>";
-            }
-            result += "</li>";
-            return result;
-        }
-
-        function layoutFileInfo(file, format) {
-            var basicInfoDiv = $("#basicInfo");
-            var fileExt = file.name.split('.').pop().toLowerCase();
-            var resultStr = "<ul>";
-            resultStr += getKeyValueInfoItem("File name", file.name);
-            resultStr += getKeyValueInfoItem("File extension", fileExt.toUpperCase());
-            resultStr += getKeyValueInfoItem("File size", file.size.toString());
-            if (file.lastModifiedDate) {
-                resultStr += getKeyValueInfoItem("Modified date", file.lastModifiedDate.toString());
-            }
-            if (format) {
-                resultStr += getKeyValueInfoItem("Detected format", format.ext.toUpperCase() + " &mdash; " + format.shortDesc);
-            }
-            if (format.wikiTitle !== null && format.wikiTitle.length > 0) {
-                resultStr += getKeyValueInfoItem("On Wikipedia", "<a href='https://en.wikipedia.org/wiki/" + format.wikiTitle + "' target='_blank'>" + format.wikiTitle + "</a>");
-            }
-            resultStr += getKeyValueInfoItem("Format info on <abbr title='Just Solve the File Format Problem'>JSFFP</abbr>", "<a href='http://fileformats.archiveteam.org/wiki/" + fileExt.toUpperCase() + "' target='_blank'>" + fileExt.toUpperCase() + "</a>");
-            resultStr += getKeyValueInfoItem("Format info on ForensicsWiki", "<a href='http://forensicswiki.org/wiki/" + fileExt.toUpperCase() + "' target='_blank'>" + fileExt.toUpperCase() + "</a>");
-            basicInfoDiv.html(resultStr);
-        }
-
-        function layoutParseResults(results) {
-            var html = results != null ? layoutResultNodes(results.nodes) : "";
-            $("#detailedInfo").html(html);
-        }
-
-        function layoutResultNodes(nodes) {
-            var html = "<ul>";
-            for (var i = 0; i < nodes.length; i++) {
-                html += "<li>";
-                html += "<span class='detailKey'>" + nodes[i].key + "</span>";
-                if (nodes[i].value.length > 0) {
-                    html += ": <span class='detailValue'>" + nodes[i].value + "</span>";
-                }
-                if (nodes[i].nodes.length > 0) {
-                    html += layoutResultNodes(nodes[i].nodes);
-                }
-                html += "</li>";
-            }
-            html += "</ul>";
-            return html;
-        }
-
-    </script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#557755">
+    <title>File Viewer</title>
+    <link rel="shortcut icon" href="favicon.ico">
+    <!-- Applies the theme before anything is painted. -->
+    <script>try { document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "auto"); } catch (e) {}</script>
+    <link rel="stylesheet" href="main.css">
 </head>
 <body>
 
-<header class="header-bar">
-    <h1>File Viewer</h1>
-    <div class="theme-switcher" id="themeSwitcher">
-        <button class="theme-btn" data-theme="auto" title="Follow system setting">🌗</button>
-        <button class="theme-btn" data-theme="light" title="Light mode">☀️</button>
-        <button class="theme-btn" data-theme="dark" title="Dark mode">🌙</button>
+<nav id="menuBar" class="menu-bar" aria-label="Main menu"></nav>
+
+<div id="fileTabs" class="file-tabs" role="tablist" aria-label="Open files" hidden></div>
+
+<main id="documents" class="documents">
+    <div id="welcome" class="welcome">
+        <h1>File Viewer</h1>
+        <p>Drop files anywhere in this window to view them and explore their internal structure.</p>
+        <button type="button" id="openButton" class="primary-button">Open files…</button>
+        <p class="welcome-note">Files are processed entirely in your browser. Nothing is uploaded.</p>
     </div>
-</header>
+</main>
 
-<div class="status centered" id="fileReaderStatus">
-    Loading...
-</div>
+<footer class="status-bar">
+    <span id="statusDescription"></span>
+    <span id="statusDetails" class="status-details"></span>
+</footer>
 
-<div class="topcontainer" id="topContainer">
+<div id="toast" class="toast" role="status" hidden></div>
+<input type="file" id="fileInput" multiple hidden>
 
-    <div class="previewcontainer">
-        <div id="holder">
-            <span id="drophint">Drag-and-drop a file here</span>
-            <canvas class="centered hidden" id="previewCanvas" width="320px" height="240px"></canvas>
-        </div>
+<dialog id="shortcutsDialog" aria-labelledby="shortcutsTitle">
+    <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+    <div id="shortcutsList" class="shortcuts-list"></div>
+    <form method="dialog"><button class="primary-button">Close</button></form>
+</dialog>
 
-        <div style="text-align:right">
-            <input type="file" id="fileBrowseInput" name="fileBrowse" style="display: none" />
-            <span class="buttonLink browseButton"><a href="#" id="fileBrowseButton">Browse...</a></span>
-            <span class="buttonLink"><a href="#" id="savePngLink" target="_blank">Save as PNG</a></span>
-            <span class="buttonLink"><a href="#" id="saveJpgLink" target="_blank">Save as JPG</a></span>
-        </div>
-    </div>
+<dialog id="formatsDialog" aria-labelledby="formatsTitle">
+    <h2 id="formatsTitle">Supported formats</h2>
+    <p>Files in any other format open in the hex view.</p>
+    <div id="formatsList" class="formats-list" tabindex="0"></div>
+    <form method="dialog"><button class="primary-button">Close</button></form>
+</dialog>
 
-    <div class="infocontainer">
-        <div class="basicinfo" id="basicInfo">
-            Basic file info
-        </div>
-    </div>
+<dialog id="aboutDialog" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">File Viewer</h2>
+    <p>Views files of all kinds, and shows the structure and metadata inside them.</p>
+    <p>Files are processed entirely in your browser. Nothing is uploaded.</p>
+    <p>Copyright © 2016+ <a href="https://dmitrybrant.com" target="_blank" rel="noopener">Dmitry Brant</a>.
+        <a href="https://github.com/dbrant/fileviewer" target="_blank" rel="noopener">Source code</a> on GitHub.</p>
+    <form method="dialog"><button class="primary-button">Close</button></form>
+</dialog>
 
-    <div class="detailedinfo" id="detailedInfo">
-        Detailed file info
-    </div>
-
-</div>
-
-<div class="footer centered">
-    All processing is done client-side, nothing will be uploaded anywhere.<br />
-    <small>Supported file formats: <span id="supportedFormats"></span></small><br /><br />
-    Copyright &copy; 2016+ <a href="https://dmitrybrant.com" target="_blank">Dmitry Brant</a>. <a href="https://github.com/dbrant/fileviewer" target="_blank">Source code</a> on GitHub.
-</div>
+<script src="js/datareader.js"></script>
+<script src="js/fileformats.js"></script>
+<script src="js/viewers/imageViewer.js"></script>
+<script src="js/viewers/textViewer.js"></script>
+<script src="js/viewers/mediaViewer.js"></script>
+<script src="js/viewers/hexViewer.js"></script>
+<script src="js/viewers/structureViewer.js"></script>
+<script src="js/app/settings.js"></script>
+<script src="js/app/menubar.js"></script>
+<script src="js/app/document.js"></script>
+<script src="js/app/workspace.js"></script>
+<script src="js/app/main.js"></script>
 
 </body>
 </html>

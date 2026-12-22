@@ -15,16 +15,29 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-function parseFormat(reader)
+function parseRaf(reader)
 {
-	var results = new ResultNode("OGG structure");
+	var results = new ResultNode("RAF structure");
 
 	try {
-        //var stream = new DataStream(reader);
+        var stream = new DataStream(reader);
 
+        var magicStr = stream.readAsciiString(16);
+        if (magicStr != "FUJIFILMCCD-RAW ") {
+            throw "Invalid RAF header.";
+        }
+
+        stream.skip(0x44);
+
+        var jpgOffset = stream.readUIntBe();
+        var jpgLength = stream.readUIntBe();
+
+        results.addResult(parseJpgStructure(reader, jpgOffset));
+
+        reader.setEmbeddedPreview(reader.blobAt(jpgOffset, jpgLength));
 
     } catch(e) {
-		console.log("Error while reading OGG: " + e);
+		reader.addWarning("Error while reading RAF: " + e);
 	}
     return results;
 }

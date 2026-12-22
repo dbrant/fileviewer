@@ -15,9 +15,15 @@
  limitations under the License.
  */
 
+// A key-value pair in the tree that describes a file's structure. Keys and values are
+// displayed as plain text; use ResultLink or ResultImage as the value for anything richer.
 var ResultNode = function(key, value) {
     this.key = key !== undefined ? key.toString() : "";
-    this.value = value !== undefined ? value.toString() : "";
+    if (value instanceof ResultLink || value instanceof ResultImage) {
+        this.value = value;
+    } else {
+        this.value = value !== undefined ? value.toString() : "";
+    }
     this.nodes = [];
 
     this.add = function(key, value) {
@@ -29,396 +35,480 @@ var ResultNode = function(key, value) {
     this.addResult = function(node) {
         this.nodes.push(node);
         return node;
-    }
+    };
 };
 
-var FileFormat = function() {
-    this.ext = arguments[0];
-    this.shortDesc = arguments[1];
-    this.longDesc = arguments[2];
-    this.wikiTitle = arguments[3];
-    this.detectScripts = arguments[4];
-    this.detectFunc = arguments[5];
-    this.canPreviewNatively = false;
-    this.parseFunc = null;
+var ResultLink = function(text, url) {
+    this.text = text;
+    this.url = url;
+
+    this.toString = function() {
+        return this.text;
+    };
 };
 
+var ResultImage = function(blob) {
+    this.blob = blob;
+
+    this.toString = function() {
+        return "(image, " + this.blob.size + " bytes)";
+    };
+};
+
+/*
+ Describes a file format. Properties:
+
+ name           Short name, shown in the file's tab.
+ description    One-line description.
+ extensions     File name extensions, most common first.
+ useExtension   True if the format has no reliable signature. Files that nothing else
+                recognizes are then identified by their extension.
+ wikiTitle      Title of the Wikipedia article about the format.
+ scripts        Files in js/formats that are loaded before calling parse.
+ detect         function(reader): returns true if the file has this format, or an object
+                with properties that override the ones here, for this file only.
+ parse          function(reader): returns a ResultNode with the structure of the file, and
+                may call reader.setContent() with something to display.
+ native         "image", "audio", or "video" if browsers might display the file directly.
+                Used if parse doesn't set any content.
+ mimeType       Type to give the browser for native display.
+ */
+var FileFormat = function(properties) {
+    this.name = "";
+    this.description = "";
+    this.extensions = [];
+    this.useExtension = false;
+    this.wikiTitle = "";
+    this.scripts = [];
+    this.detect = function() { return false; };
+    this.parse = null;
+    this.native = null;
+    this.mimeType = "";
+    Object.assign(this, properties);
+};
+
+// Formats are tested in this order.
 var FileFormatList = [
 
-	new FileFormat("jpg", "Lossy format widely used for storing photos and images in digital cameras and the web.",
-        "",
-        "JPEG",
-        [ "tiff.js", "filePsd.js", "fileJpg.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0xFF) && (reader.byteAt(1) == 0xD8) && (reader.byteAt(2) == 0xFF)
-                && (reader.byteAt(3) == 0xE0 || reader.byteAt(3) == 0xE1 || reader.byteAt(3) == 0xFE)) {
-                this.canPreviewNatively = true;
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "JPEG",
+        description: "Lossy format widely used for storing photos and images in digital cameras and the web.",
+        extensions: [ "jpg", "jpeg", "jpe", "jfif" ],
+        wikiTitle: "JPEG",
+        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js" ],
+        native: "image",
+        detect: function(reader) {
+            return reader.matches(0, [ 0xFF, 0xD8, 0xFF ]);
+        },
+        parse: function(reader) { return parseJpgStructure(reader); }
+    }),
 
-	new FileFormat("png", "Lossless format widely used for storing graphics on the web.",
-        "",
-        "Portable Network Graphics",
-        [ "filePng.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x89) && (reader.byteAt(1) == 0x50)
-                && (reader.byteAt(2) == 0x4E) && (reader.byteAt(3) == 0x47)) {
-                this.canPreviewNatively = true;
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "PNG",
+        description: "Lossless format widely used for storing graphics on the web.",
+        extensions: [ "png" ],
+        wikiTitle: "Portable Network Graphics",
+        scripts: [ "filePng.js" ],
+        native: "image",
+        detect: function(reader) {
+            return reader.matches(0, [ 0x89, 0x50, 0x4E, 0x47 ]);
+        },
+        parse: function(reader) { return parsePngStructure(reader); }
+    }),
 
-    new FileFormat("gif", "Lossless format widely used for storing graphics on the web.",
-        "",
-        "GIF",
-        [ "fileGif.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x47) && (reader.byteAt(1) == 0x49)
-                && (reader.byteAt(2) == 0x46) && (reader.byteAt(3) == 0x38) && (reader.byteAt(5) == 0x61)) {
-                this.canPreviewNatively = true;
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "GIF",
+        description: "Lossless format widely used for storing graphics on the web.",
+        extensions: [ "gif" ],
+        wikiTitle: "GIF",
+        scripts: [ "fileGif.js" ],
+        native: "image",
+        detect: function(reader) {
+            return reader.matches(0, "GIF8") && reader.matches(5, "a");
+        },
+        parse: function(reader) { return parseGif(reader); }
+    }),
 
-    new FileFormat("tiff", "Lossless format used by digital cameras for storing raw images.",
-        "",
-        "Tagged Image File Format",
-        [ "tiff.js", "fileJpg.js", "fileTiff.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x49) && (reader.byteAt(1) == 0x49) && (reader.byteAt(2) == 0x2A) && (reader.byteAt(3) == 0)
-                || (reader.byteAt(0) == 0x4D) && (reader.byteAt(1) == 0x4D) && (reader.byteAt(2) == 0) && (reader.byteAt(3) == 0x2A)) {
-                return true;
-            }
-            else if ((reader.byteAt(0) == 0x49) && (reader.byteAt(1) == 0x49) && (reader.byteAt(2) == 0x52) && (reader.byteAt(3) == 0x4F)) {
-                return true;
-            }
-            else if ((reader.byteAt(0) == 0x49) && (reader.byteAt(1) == 0x49) && (reader.byteAt(2) == 0x55) && (reader.byteAt(3) == 0)) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "TIFF",
+        description: "Lossless format used by digital cameras for storing raw images.",
+        extensions: [ "tif", "tiff" ],
+        wikiTitle: "Tagged Image File Format",
+        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js", "fileTiff.js" ],
+        native: "image",
+        detect: function(reader) {
+            return reader.matches(0, [ 0x49, 0x49, 0x2A, 0 ])
+                || reader.matches(0, [ 0x4D, 0x4D, 0, 0x2A ])
+                || reader.matches(0, [ 0x49, 0x49, 0x52, 0x4F ])
+                || reader.matches(0, [ 0x49, 0x49, 0x55, 0 ]);
+        },
+        parse: function(reader) { return parseTiff(reader); }
+    }),
 
-    new FileFormat("ppm", "Portable pixel map.",
-        "",
-        "Netpbm format",
-        [ "filePnm.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x50) && (reader.byteAt(1) >= 0x31) && (reader.byteAt(1) <= 0x36)
-                && ((reader.byteAt(2) == 0xA) || (reader.byteAt(2) == 0xD) || (reader.byteAt(2) == 0x20))) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "PNM",
+        description: "Portable bitmap, graymap, or pixmap.",
+        extensions: [ "ppm", "pgm", "pbm", "pnm" ],
+        wikiTitle: "Netpbm",
+        scripts: [ "filePnm.js" ],
+        detect: function(reader) {
+            return reader.length() > 2 && reader.matches(0, "P")
+                && reader.byteAt(1) >= 0x31 && reader.byteAt(1) <= 0x36
+                && [ 0xA, 0xD, 0x20 ].indexOf(reader.byteAt(2)) >= 0;
+        },
+        parse: function(reader) { return parsePnm(reader); }
+    }),
 
-    new FileFormat("mov", "MP4/M4V/M4A/3GP/MOV audio/video.",
-        "",
-        "MPEG-4 Part 14",
-        [ "tiff.js", "fileJpg.js", "filePng.js", "fileMov.js" ],
-        function(reader) {
-            if ((reader.byteAt(4) == 0x66) && (reader.byteAt(5) >= 0x74) && (reader.byteAt(6) <= 0x79) && (reader.byteAt(7) == 0x70)) {
-                return true;
+    new FileFormat({
+        name: "MP4",
+        description: "MP4/M4V/M4A/3GP/MOV audio/video.",
+        extensions: [ "mp4", "mov", "m4v", "m4a", "3gp" ],
+        wikiTitle: "MP4 file format",
+        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js", "filePng.js", "fileMov.js" ],
+        native: "video",
+        mimeType: "video/mp4",
+        detect: function(reader) {
+            if (!reader.matches(4, "ftyp") || reader.length() < 12) {
+                return false;
             }
-            return false;
-        }),
-
-    new FileFormat("bpg", "Better Portable Graphics format.",
-        "",
-        "Better Portable Graphics",
-        [ "bpgdec8.js", "fileBpg.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x42) && (reader.byteAt(1) >= 0x50) && (reader.byteAt(2) <= 0x47) && (reader.byteAt(3) == 0xFB)) {
-                return true;
+            switch (reader.getAsciiStringAt(8, 4)) {
+                case "avif":
+                case "avis":
+                    return { name: "AVIF", description: "AV1 image.", extensions: [ "avif" ], wikiTitle: "AVIF", native: "image", mimeType: "image/avif" };
+                case "heic":
+                case "heix":
+                case "mif1":
+                    return { name: "HEIF", description: "High Efficiency image.", extensions: [ "heic", "heif" ],
+                        wikiTitle: "High Efficiency Image File Format", native: "image", mimeType: "image/heic" };
+                case "M4A ":
+                case "M4B ":
+                    return { name: "M4A", description: "MPEG-4 audio.", extensions: [ "m4a" ], native: "audio", mimeType: "audio/mp4" };
+                case "qt  ":
+                    return { name: "MOV", description: "QuickTime audio/video.", extensions: [ "mov" ], wikiTitle: "QuickTime File Format" };
             }
-            return false;
-        }),
+            return true;
+        },
+        parse: function(reader) { return parseMov(reader); }
+    }),
 
-    new FileFormat("tga", "Truevision TARGA graphics file.",
-        "",
-        "Truevision TGA",
-        [ "fileTga.js" ],
-        function(reader) {
-            // only detectable via extension
-            return false;
-        }),
+    new FileFormat({
+        name: "BPG",
+        description: "Better Portable Graphics format.",
+        extensions: [ "bpg" ],
+        wikiTitle: "Better Portable Graphics",
+        scripts: [ "bpgdec8.js", "fileBpg.js" ],
+        detect: function(reader) {
+            return reader.matches(0, [ 0x42, 0x50, 0x47, 0xFB ]);
+        },
+        parse: function(reader) { return parseBpg(reader); }
+    }),
 
-    new FileFormat("pcx", "ZSoft Paintbrush graphics.",
-        "",
-        "PCX",
-        [ "filePcx.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0xA) && ((reader.byteAt(1) == 0x3) || (reader.byteAt(1) == 0x5)) && (reader.byteAt(2) == 0x1)
-                && ((reader.byteAt(3) == 0x8) || (reader.byteAt(3) == 0x4) || (reader.byteAt(3) == 0x2) || (reader.byteAt(3) == 0x1))) {
-                return true;
+    new FileFormat({
+        name: "TGA",
+        description: "Truevision TARGA graphics file.",
+        extensions: [ "tga", "icb", "vda", "vst" ],
+        useExtension: true,
+        wikiTitle: "Truevision TGA",
+        scripts: [ "fileTga.js" ],
+        parse: function(reader) { return parseTga(reader); }
+    }),
+
+    new FileFormat({
+        name: "PCX",
+        description: "ZSoft Paintbrush graphics.",
+        extensions: [ "pcx" ],
+        wikiTitle: "PCX",
+        scripts: [ "filePcx.js" ],
+        detect: function(reader) {
+            return reader.length() > 3
+                && reader.byteAt(0) == 0xA && reader.byteAt(1) <= 5 && reader.byteAt(2) == 1
+                && [ 1, 2, 4, 8 ].indexOf(reader.byteAt(3)) >= 0;
+        },
+        parse: function(reader) { return parsePcx(reader); }
+    }),
+
+    new FileFormat({
+        name: "SGI",
+        description: "Silicon Graphics image.",
+        extensions: [ "sgi", "rgb", "rgba", "bw" ],
+        wikiTitle: "Silicon Graphics Image",
+        scripts: [ "fileSgi.js" ],
+        detect: function(reader) {
+            return reader.length() > 5 && reader.matches(0, [ 0x1, 0xDA ])
+                && reader.byteAt(2) <= 1
+                && (reader.byteAt(3) == 1 || reader.byteAt(3) == 2)
+                && reader.byteAt(4) == 0 && reader.byteAt(5) >= 1 && reader.byteAt(5) <= 3;
+        },
+        parse: function(reader) { return parseSgi(reader); }
+    }),
+
+    new FileFormat({
+        name: "RAS",
+        description: "Sun Raster image.",
+        extensions: [ "ras", "sun" ],
+        wikiTitle: "Sun Raster",
+        scripts: [ "fileRas.js" ],
+        detect: function(reader) {
+            return reader.matches(0, [ 0x59, 0xA6, 0x6A, 0x95 ]);
+        },
+        parse: function(reader) { return parseRas(reader); }
+    }),
+
+    new FileFormat({
+        name: "BMP",
+        description: "Windows or OS/2 bitmap.",
+        extensions: [ "bmp", "dib" ],
+        wikiTitle: "BMP file format",
+        scripts: [ "fileBmp.js" ],
+        native: "image",
+        detect: function(reader) {
+            return reader.matches(0, "BM") && reader.matches(6, [ 0 ]) && reader.matches(8, [ 0 ]);
+        },
+        parse: function(reader) { return parseBmp(reader); }
+    }),
+
+    new FileFormat({
+        name: "RIFF",
+        description: "General RIFF container format.",
+        extensions: [ "riff" ],
+        wikiTitle: "Resource Interchange File Format",
+        scripts: [ "fileRiff.js" ],
+        detect: function(reader) {
+            if (!reader.matches(0, "RIFF")) {
+                return false;
             }
-            return false;
-        }),
-
-    new FileFormat("sgi", "Silicon Graphics images (.RGB, .BW).",
-        "",
-        "Silicon Graphics Image",
-        [ "fileSgi.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x1) && (reader.byteAt(1) == 0xDA) && (reader.byteAt(2) == 0x1)
-                && (reader.byteAt(3) == 0x1) && (reader.byteAt(4) == 0x0)) {
-                return true;
+            var riffType = reader.length() >= 12 ? reader.getAsciiStringAt(8, 4) : "";
+            switch (riffType) {
+                case "AVI ":
+                    return { name: "AVI", description: "Audio Video Interleave format.", extensions: [ "avi" ], wikiTitle: "Audio Video Interleave" };
+                case "WAVE":
+                case "RMP3":
+                    return { name: "WAV", description: "Windows wave audio.", extensions: [ "wav" ], wikiTitle: "WAV", native: "audio", mimeType: "audio/wav" };
+                case "ACON":
+                    return { name: "ANI", description: "Windows animated cursor.", extensions: [ "ani" ], wikiTitle: "ANI (file format)" };
+                case "RMID":
+                    return { name: "RMI", description: "MIDI music in a RIFF container.", extensions: [ "rmi" ], wikiTitle: "MIDI" };
+                case "CDXA":
+                    return { name: "CDXA", description: "CD-ROM XA data.", extensions: [ "cdxa" ] };
+                case "WEBP":
+                    return { name: "WebP", description: "WebP image format.", extensions: [ "webp" ], wikiTitle: "WebP", native: "image" };
+                case "NUND":
+                    return { name: "CPR", description: "Cubase project file.", extensions: [ "cpr" ], wikiTitle: "Steinberg Cubase" };
             }
-            return false;
-        }),
-
-    new FileFormat("ras", "Sun Raster image.",
-        "",
-        "Sun Raster",
-        [ "fileRas.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x59) && (reader.byteAt(1) == 0xA6) && (reader.byteAt(2) == 0x6A) && (reader.byteAt(3) == 0x95)) {
-                return true;
+            if (/^cdr/i.test(riffType)) {
+                return { name: "CDR", description: "CorelDRAW image.", extensions: [ "cdr" ], wikiTitle: "CorelDRAW" };
             }
-            return false;
-        }),
+            return true;
+        },
+        parse: function(reader) { return parseRiff(reader); }
+    }),
 
-    new FileFormat("bmp", "Windows or OS/2 bitmap.",
-        "",
-        "BMP file format",
-        [ "fileBmp.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x42) && (reader.byteAt(1) == 0x4D) && (reader.byteAt(6) == 0x0) && (reader.byteAt(8) == 0x0)) {
-                this.canPreviewNatively = true;
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "RAF",
+        description: "Fujifilm raw image.",
+        extensions: [ "raf" ],
+        wikiTitle: "Raw image format",
+        scripts: [ "tiff.js", "filePsd.js", "fileJpg.js", "fileRaf.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "FUJI") && reader.matches(12, "RAW 0201");
+        },
+        parse: function(reader) { return parseRaf(reader); }
+    }),
 
-    new FileFormat("riff", "", "",
-        "Resource Interchange File Format",
-        [ "fileRiff.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x52) && (reader.byteAt(1) == 0x49) && (reader.byteAt(2) == 0x46) && (reader.byteAt(3) == 0x46)) {
-                var riffType = reader.getAsciiStringAt(8, 4);
-                if (riffType == "AVI ") {
-                    this.ext = "avi";
-                    this.shortDesc = "Audio Video Interleave format.";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                } else if (riffType == "WAVE" || riffType == "RMP3") {
-                    this.ext = "wav";
-                    this.shortDesc = "Windows wave audio.";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                } else if (riffType == "ACON") {
-                    this.ext = "avi";
-                    this.shortDesc = "";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                } else if (riffType == "RMID") {
-                    this.ext = "mid";
-                    this.shortDesc = "";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                } else if (riffType == "CDXA") {
-                    this.ext = "cdxa";
-                    this.shortDesc = "";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                } else if (riffType.indexOf("CDR") >= 0 || riffType == "cdr6") {
-                    this.ext = "cdr";
-                    this.shortDesc = "CorelDraw image.";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                } else if (riffType == "WEBP") {
-                    this.ext = "webp";
-                    this.shortDesc = "WebP image format.";
-                    this.longDesc = "";
-                    this.canPreviewNatively = true;
-                } else if (riffType == "NUND") {
-                    this.ext = "cpr";
-                    this.shortDesc = "Cubase project file.";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                } else {
-                    this.ext = "riff";
-                    this.shortDesc = "General RIFF container format.";
-                    this.longDesc = "";
-                    this.canPreviewNatively = false;
-                }
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "XPM",
+        description: "X PixMap icon.",
+        extensions: [ "xpm" ],
+        wikiTitle: "X PixMap",
+        scripts: [ "fileXpm.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "/* XPM");
+        },
+        parse: function(reader) { return parseXpm(reader); }
+    }),
 
-    new FileFormat("raf", "Fujifilm raw image.",
-        "",
-        "",
-        [ "tiff.js", "fileJpg.js", "fileRaf.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x46) && (reader.byteAt(1) == 0x55) && (reader.byteAt(2) == 0x4A) && (reader.byteAt(3) == 0x49)) {
-                if ((reader.byteAt(12) == 0x52) && (reader.byteAt(13) == 0x41) && (reader.byteAt(14) == 0x57) && (reader.byteAt(15) == 0x20)
-                    && (reader.byteAt(16) == 0x30) && (reader.byteAt(17) == 0x32) && (reader.byteAt(18) == 0x30) && (reader.byteAt(19) == 0x31)) {
-                    return true;
-                }
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "DICOM",
+        description: "DICOM (Digital Imaging and Communications in Medicine) image.",
+        extensions: [ "dcm", "dicom" ],
+        wikiTitle: "DICOM",
+        scripts: [ "fileDicom.js" ],
+        detect: function(reader) {
+            return reader.matches(0x80, [ 0x44, 0x49, 0x43, 0x4D, 0x2, 0x0 ]);
+        },
+        parse: function(reader) { return parseDicom(reader); }
+    }),
 
-    new FileFormat("xpm", "X PixMap icon.",
-        "",
-        "X PixMap",
-        [ "fileXpm.js" ],
-        function(reader) {
-            if ((reader.byteAt(0) == 0x2F) && (reader.byteAt(1) == 0x2A) && (reader.byteAt(2) == 0x20)
-                && (reader.byteAt(3) == 0x58) && (reader.byteAt(4) == 0x50) && (reader.byteAt(5) == 0x4D)) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "MP3",
+        description: "MPEG-1 or MPEG-2 Audio Layer III.",
+        extensions: [ "mp3" ],
+        useExtension: true,
+        wikiTitle: "MP3",
+        scripts: [ "tiff.js", "fileJpg.js", "filePng.js", "filePsd.js", "fileMp3.js" ],
+        native: "audio",
+        mimeType: "audio/mpeg",
+        detect: function(reader) {
+            return reader.length() > 3 && reader.matches(0, "ID3") && reader.byteAt(3) > 1 && reader.byteAt(3) < 8;
+        },
+        parse: function(reader) { return parseMp3(reader); }
+    }),
 
-    new FileFormat("dicom", "DICOM (Digital Imaging and Communications in Medicine) image.",
-        "",
-        "DICOM",
-        [ "fileDicom.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x80) == 0x44) && (reader.byteAt(0x81) == 0x49) && (reader.byteAt(0x82) == 0x43)
-                && (reader.byteAt(0x83) == 0x4D) && (reader.byteAt(0x84) == 0x2) && (reader.byteAt(0x85) == 0x0)) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "ZIP",
+        description: "ZIP compressed file container.",
+        extensions: [ "zip" ],
+        wikiTitle: "ZIP (file format)",
+        scripts: [ "fileZip.js" ],
+        detect: function(reader) {
+            return reader.matches(0, [ 0x50, 0x4B, 0x3, 0x4 ]);
+        },
+        parse: function(reader) { return parseZip(reader); }
+    }),
 
-    new FileFormat("mp3", "MPEG-1 or MPEG-2 Audio Layer III.",
-        "",
-        "MP3",
-        [ "tiff.js", "fileJpg.js", "filePng.js", "filePsd.js", "fileMp3.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x0) == 0x49) && (reader.byteAt(0x1) == 0x44) && (reader.byteAt(0x2) == 0x33)
-                && (reader.byteAt(0x3) > 1) && (reader.byteAt(0x3) < 8)) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "PSD",
+        description: "Adobe Photoshop image.",
+        extensions: [ "psd" ],
+        wikiTitle: "Adobe Photoshop",
+        scripts: [ "tiff.js", "fileJpg.js", "filePsd.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "8BPS") && reader.matches(5, [ 1 ]);
+        },
+        parse: function(reader) { return parsePsd(reader); }
+    }),
 
-    new FileFormat("zip", "ZIP compressed file container.",
-        "",
-        "Zip (file format)",
-        [ "fileZip.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x0) == 0x50) && (reader.byteAt(0x1) == 0x4B) && (reader.byteAt(0x2) == 0x3) && (reader.byteAt(0x3) == 0x4)) {
-                return true;
+    new FileFormat({
+        name: "OGG",
+        description: "Ogg container format.",
+        extensions: [ "ogg", "oga", "ogv", "opus" ],
+        wikiTitle: "Ogg",
+        scripts: [ "fileOgg.js" ],
+        native: "audio",
+        mimeType: "audio/ogg",
+        detect: function(reader) {
+            if (!reader.matches(0, "OggS")) {
+                return false;
             }
-            return false;
-        }),
+            if (reader.matches(0x1D, "vorbis")) {
+                return { description: "Ogg Vorbis audio.", extensions: [ "ogg", "oga" ], wikiTitle: "Vorbis" };
+            }
+            if (reader.matches(0x1D, "theora")) {
+                return { description: "Ogg Theora video.", extensions: [ "ogv" ], wikiTitle: "Theora", native: "video", mimeType: "video/ogg" };
+            }
+            return true;
+        },
+        parse: function(reader) { return parseOgg(reader); }
+    }),
 
-    new FileFormat("psd", "Adobe Photoshop image.",
-        "",
-        "Adobe_Photoshop#File_format",
-        [ "tiff.js", "fileJpg.js", "filePsd.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x0) == 0x38) && (reader.byteAt(0x1) == 0x42) && (reader.byteAt(0x2) == 0x50) && (reader.byteAt(0x3) == 0x53) && (reader.byteAt(0x5) == 0x1)) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "OLE",
+        description: "Microsoft OLE container format.",
+        extensions: [ "doc", "xls", "ppt" ],
+        wikiTitle: "Object Linking and Embedding",
+        scripts: [ "fileOle.js" ],
+        detect: function(reader) {
+            return reader.matches(0, [ 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1 ]);
+        },
+        parse: function(reader) { return parseOle(reader); }
+    }),
 
-    new FileFormat("ogg", "", "",
-        "Ogg",
-        [ "fileOgg.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x0) == 0x4F) && (reader.byteAt(0x1) == 0x67) && (reader.byteAt(0x2) == 0x67) && (reader.byteAt(0x3) == 0x53)) {
-                var oggType = reader.getAsciiStringAt(0x1D, 6);
-                if (oggType == "vorbis") {
-                    this.ext = "oga";
-                    this.shortDesc = "Ogg Vorbis audio.";
-                    this.longDesc = "";
-                } else if (oggType == "theora") {
-                    this.ext = "ogv";
-                    this.shortDesc = "Ogg Theora video.";
-                    this.longDesc = "";
-                } else {
-                    this.ext = "ogg";
-                    this.shortDesc = "Ogg container format.";
-                    this.longDesc = "";
-                }
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "RAR",
+        description: "Roshal Archive container.",
+        extensions: [ "rar" ],
+        wikiTitle: "RAR (file format)",
+        scripts: [ "fileRar.js" ],
+        detect: function(reader) {
+            return reader.matches(0, [ 0x52, 0x61, 0x72, 0x21, 0x1A, 0x7 ]);
+        },
+        parse: function(reader) { return parseRar(reader); }
+    }),
 
-    new FileFormat("ole", "Microsoft OLE container format.",
-        "",
-        "Object Linking and Embedding",
-        [ "fileOle.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x0) == 0xD0) && (reader.byteAt(0x1) == 0xCF) && (reader.byteAt(0x2) == 0x11) && (reader.byteAt(0x3) == 0xE0) && (reader.byteAt(0x4) == 0xA1) && (reader.byteAt(0x5) == 0xB1)) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "AMR",
+        description: "Adaptive Multi-Rate audio codec.",
+        extensions: [ "amr" ],
+        wikiTitle: "Adaptive Multi-Rate audio codec",
+        scripts: [ "fileAmr.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "#!AMR");
+        },
+        parse: function(reader) { return parseAmr(reader); }
+    }),
 
-    new FileFormat("rar", "Roshal Archive container.",
-        "",
-        "RAR (file format)",
-        [ "fileRar.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x0) == 0x52) && (reader.byteAt(0x1) == 0x61) && (reader.byteAt(0x2) == 0x72) && (reader.byteAt(0x3) == 0x21) && (reader.byteAt(0x4) == 0x1A) && (reader.byteAt(0x5) == 0x7)) {
-                return true;
-            }
-            return false;
-        }),
+    new FileFormat({
+        name: "SVG",
+        description: "Scalable Vector Graphics.",
+        extensions: [ "svg" ],
+        wikiTitle: "SVG",
+        native: "image",
+        mimeType: "image/svg+xml",
+        detect: function(reader) {
+            // The root element can be preceded by an XML declaration, comments, and a DOCTYPE.
+            var comments = "(<!--((?!-->)[^])*-->\\s*)*";
+            var svgStart = new RegExp("^(\\xEF\\xBB\\xBF)?\\s*(<\\?xml[^>]*>\\s*)?" + comments
+                + "(<!DOCTYPE\\s+svg[^>\\[]*(\\[[^\\]]*\\]\\s*)?>\\s*)?" + comments + "<svg[\\s>]", "i");
+            return svgStart.test(reader.getAsciiStringAt(0, Math.min(reader.length(), 4096)));
+        }
+    }),
 
-    new FileFormat("amr", "Adaptive Multi-Rate audio codec.",
-        "",
-        "Adaptive Multi-Rate audio codec",
-        [ "fileAmr.js" ],
-        function(reader) {
-            if ((reader.byteAt(0x0) == 0x23) && (reader.byteAt(0x1) == 0x21) && (reader.byteAt(0x2) == 0x41) && (reader.byteAt(0x3) == 0x4D) && (reader.byteAt(0x4) == 0x52)) {
-                return true;
-            }
-            return false;
-        })
+    // Matches anything that resembles text, so it needs to come last.
+    new FileFormat({
+        name: "Text",
+        description: "Plain text.",
+        extensions: [ "txt" ],
+        wikiTitle: "Text file",
+        scripts: [ "fileText.js" ],
+        detect: looksLikeText,
+        parse: function(reader) { return parseText(reader); }
+    })
 
 ];
 
-var UnknownFileFormat = new FileFormat("", "Unknown file type", "", "", null, function() {
-    return true;
+var UnknownFileFormat = new FileFormat({
+    name: "Unknown",
+    description: "Unknown file type"
 });
 
-function getSupportedFormats() {
-    var formats = "";
-    for (var i = 0; i < FileFormatList.length; i++) {
-        if (i > 0) {
-            formats += ", ";
-        }
-        formats += FileFormatList[i].ext;
+function looksLikeText(reader) {
+    if (reader.matches(0, [ 0xFF, 0xFE ]) || reader.matches(0, [ 0xFE, 0xFF ])) {
+        // UTF-16, which always has an even number of bytes
+        return reader.length() % 2 == 0;
     }
-    return formats;
-}
-
-function detectFileFormat(reader) {
-    var detectedFormat = null;
-    for (var i = 0; i < FileFormatList.length; i++) {
-        if (FileFormatList[i].detectFunc(reader)) {
-            detectedFormat = FileFormatList[i];
-            break;
+    var sampleLength = Math.min(reader.length(), 8192);
+    if (sampleLength == 0) {
+        return false;
+    }
+    for (var i = 0; i < sampleLength; i++) {
+        var b = reader.byteAt(i);
+        // Backspace through carriage return, DOS end-of-file, and escape can occur in text.
+        if (b < 0x20 && !(b >= 0x8 && b <= 0xD) && b != 0x1A && b != 0x1B) {
+            return false;
         }
     }
-    return detectedFormat;
+    return true;
 }
 
-function detectFileFormatByExt(fileName) {
-    var detectedFormat = null;
-    var nameArr = fileName.split('.');
-    if (nameArr == null || nameArr.length == 0) {
-        return detectedFormat;
-    }
-    var extension = nameArr[nameArr.length - 1].toUpperCase();
+function getFileExtension(fileName) {
+    var dot = fileName.lastIndexOf(".");
+    return dot >= 0 ? fileName.substring(dot + 1).toLowerCase() : "";
+}
+
+// Returns the format of a file, going by its contents if possible. The result can have
+// properties that are specific to this file, so don't compare it to the ones in the list.
+function detectFileFormat(reader, fileName) {
     for (var i = 0; i < FileFormatList.length; i++) {
-        if (FileFormatList[i].ext.toUpperCase() === extension) {
-            detectedFormat = FileFormatList[i];
-            break;
+        var result = FileFormatList[i].detect(reader);
+        if (result) {
+            return Object.assign(Object.create(FileFormatList[i]), result === true ? {} : result);
         }
     }
-    return detectedFormat;
+    var extension = getFileExtension(fileName);
+    for (i = 0; i < FileFormatList.length; i++) {
+        if (FileFormatList[i].useExtension && FileFormatList[i].extensions.indexOf(extension) >= 0) {
+            return FileFormatList[i];
+        }
+    }
+    return UnknownFileFormat;
 }
-

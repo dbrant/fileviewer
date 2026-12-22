@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parseOle(reader)
 {
 	var results = new ResultNode("OLE structure");
 	try {
@@ -27,7 +27,7 @@ function parseFormat(reader)
         try {
             oleReadContents(stream, contentResults, dirList);
         } catch (e) {
-            console.log("Error while reading OLE contents: " + e);
+            reader.addWarning("Error while reading OLE contents: " + e);
         }
 
         var fileExt = "OLE";
@@ -85,7 +85,7 @@ function parseFormat(reader)
         results.addResult(contentResults);
 
     } catch(e) {
-		console.log("Error while reading OLE: " + e);
+		reader.addWarning("Error while reading OLE: " + e);
 	}
 	return results;
 }
@@ -112,7 +112,7 @@ function oleReadContents(stream, results, dirNames) {
     stream.seek(10, 1);
 
     if ((oleSectorShift != 0x9) && (oleSectorShift != 0xC)) {
-        console.log("Warning: bad oleSectorShift");
+        stream.reader.addWarning("Invalid OLE header value: oleSectorShift");
         return;
     }
 
@@ -126,11 +126,11 @@ function oleReadContents(stream, results, dirNames) {
     var oleNumExtraFatBlocks = stream.readUIntLe();
 
     if (oleNumFatBlocks > 100000) {
-        console.log("Warning: bad oleNumFatBlocks");
+        stream.reader.addWarning("Invalid OLE header value: oleNumFatBlocks");
         return;
     }
     if (oleNumExtraFatBlocks > 100000) {
-        console.log("Warning: bad oleNumExtraFatBlocks");
+        stream.reader.addWarning("Invalid OLE header value: oleNumExtraFatBlocks");
         return;
     }
 
@@ -146,7 +146,7 @@ function oleReadContents(stream, results, dirNames) {
     }
 
     if (numFatEntries > 65535) {
-        console.log("Warning: bad numFatEntries");
+        stream.reader.addWarning("Invalid OLE header value: numFatEntries");
         return;
     }
 

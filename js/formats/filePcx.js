@@ -15,7 +15,7 @@
  limitations under the License.
  */
 
-function parseFormat(reader)
+function parsePcx(reader)
 {
 	var results = new ResultNode("PCX structure");
 	try {
@@ -227,10 +227,10 @@ function parseFormat(reader)
             // give a partial image, in case of error or eof
         }
 
-        reader.onGetPreviewBitmap(bmpDataId);
+        reader.setContent({ type: "bitmap", imageData: bmpDataId });
 
     } catch(e) {
-		console.log("Error while reading PCX: " + e);
+		reader.addWarning("Error while reading PCX: " + e);
 	}
 	return results;
 }
