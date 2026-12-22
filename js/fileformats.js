@@ -112,7 +112,7 @@ var FileFormatList = [
     new FileFormat({
         name: "JPEG",
         description: "Lossy format widely used for storing photos and images in digital cameras and the web.",
-        extensions: [ "jpg", "jpeg", "jpe", "jfif" ],
+        extensions: [ "jpg", "jpeg", "jpe", "jfif", "mpo" ],
         wikiTitle: "JPEG",
         scripts: METADATA_SCRIPTS,
         native: "image",
@@ -129,6 +129,7 @@ var FileFormatList = [
         wikiTitle: "Portable Network Graphics",
         scripts: METADATA_SCRIPTS,
         native: "image",
+        mimeType: "image/png",
         detect: function(reader) {
             return reader.matches(0, [ 0x89, 0x50, 0x4E, 0x47 ]);
         },
@@ -142,6 +143,7 @@ var FileFormatList = [
         wikiTitle: "GIF",
         scripts: METADATA_SCRIPTS.concat("formats/fileGif.js"),
         native: "image",
+        mimeType: "image/gif",
         detect: function(reader) {
             return reader.matches(0, "GIF8") && reader.matches(5, "a");
         },
@@ -243,6 +245,36 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "FLI",
+        description: "Autodesk Animator animation.",
+        extensions: [ "fli", "flc" ],
+        wikiTitle: "FLIC (file format)",
+        scripts: [ "formats/fileFli.js" ],
+        detect: function(reader) {
+            return reader.length() > 128 && (reader.matches(4, [ 0x11, 0xAF ]) || reader.matches(4, [ 0x12, 0xAF ]) || reader.matches(4, [ 0x44, 0xAF ]))
+                && [ 0, 8, 15, 16, 24 ].includes(reader.ushortLeAt(12));
+        },
+        parse: function(reader) { return parseFli(reader); }
+    }),
+
+    new FileFormat({
+        name: "ICO",
+        description: "Windows icon or cursor.",
+        extensions: [ "ico", "cur" ],
+        wikiTitle: "ICO (file format)",
+        scripts: METADATA_SCRIPTS.concat("formats/fileIco.js"),
+        detect: function(reader) {
+            // The signature is weak, so check that the first image is where it should be.
+            if (reader.length() < 22 || !(reader.matches(0, [ 0, 0, 1, 0 ]) || reader.matches(0, [ 0, 0, 2, 0 ]))) {
+                return false;
+            }
+            const count = reader.ushortLeAt(4), offset = reader.uintLeAt(18);
+            return count > 0 && offset >= 6 + count * 16 && (reader.matches(offset, [ 40, 0, 0, 0 ]) || reader.matches(offset, [ 0x89, 0x50, 0x4E, 0x47 ]));
+        },
+        parse: function(reader) { return parseIco(reader); }
+    }),
+
+    new FileFormat({
         name: "TGA",
         description: "Truevision TARGA graphics file.",
         extensions: [ "tga", "icb", "vda", "vst" ],
@@ -263,6 +295,9 @@ var FileFormatList = [
         wikiTitle: "PCX",
         scripts: [ "formats/filePcx.js" ],
         detect: function(reader) {
+            if (reader.matches(0, [ 0xB1, 0x68, 0xDE, 0x3A ])) {
+                return { name: "DCX", description: "ZSoft Paintbrush graphics with several pages.", extensions: [ "dcx" ], parse: (reader) => parseDcx(reader) };
+            }
             return reader.length() > 3
                 && reader.byteAt(0) == 0xA && reader.byteAt(1) <= 5 && reader.byteAt(2) <= 1
                 && [ 1, 2, 4, 8 ].indexOf(reader.byteAt(3)) >= 0;
@@ -335,7 +370,7 @@ var FileFormatList = [
                 case "CDXA":
                     return { name: "CDXA", description: "CD-ROM XA data.", extensions: [ "cdxa" ] };
                 case "WEBP":
-                    return { name: "WebP", description: "WebP image format.", extensions: [ "webp" ], wikiTitle: "WebP", native: "image" };
+                    return { name: "WebP", description: "WebP image format.", extensions: [ "webp" ], wikiTitle: "WebP", native: "image", mimeType: "image/webp" };
                 case "NUND":
                     return { name: "CPR", description: "Cubase project file.", extensions: [ "cpr" ], wikiTitle: "Steinberg Cubase" };
             }

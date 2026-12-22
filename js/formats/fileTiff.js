@@ -27,7 +27,8 @@ function parseTiff(reader) {
             reader.setContent({
                 type: "bitmap",
                 pageCount: pages.length,
-                getPage: (i) => new TiffImage(tiff, pages[i]).decode()
+                getPage: (i) => new TiffImage(tiff, pages[i]).decode(),
+                getPageName: (i) => tiff.getText(pages[i].entries.get(285))
             });
         }
     } catch (e) {

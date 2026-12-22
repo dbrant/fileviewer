@@ -31,7 +31,16 @@ function parseBpg(reader) {
         const bytes = reader.bytesAt(0);
         image.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
         if (image.imageData) {
-            reader.setContent({ type: "bitmap", imageData: image.imageData });
+            const { frames } = image;
+            reader.setContent(frames.length === 1 ? { type: "bitmap", imageData: image.imageData } : {
+                type: "bitmap",
+                pageLabel: "Frame",
+                pageCount: frames.length,
+                getPage: (i) => frames[i].img,
+                getDuration: (i) => frames[i].duration,
+                autoPlay: true,
+                loopCount: image.loop_count
+            });
         } else {
             reader.addWarning("The image couldn't be decoded.");
         }

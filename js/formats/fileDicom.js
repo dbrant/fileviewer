@@ -47,12 +47,26 @@ function parseDicom(reader) {
         const image = new DicomImage(file.dataSet, file.transferSyntax);
         const count = image.getFrameCount();
         if (count > 0) {
-            reader.setContent({ type: "bitmap", pageCount: count, pageLabel: "Frame", getPage: (i) => image.decodeFrame(i) });
+            const getDuration = count > 1 ? dicomGetFrameDurations(file.dataSet) : null;
+            reader.setContent({ type: "bitmap", pageCount: count, pageLabel: "Frame", getPage: (i) => image.decodeFrame(i), getDuration });
         }
     } catch (e) {
         reader.addWarning("Error while reading DICOM: " + e);
     }
     return results;
+}
+
+// Returns a function that gives the duration of a frame in milliseconds, or null if the frames
+// aren't a sequence in time.
+function dicomGetFrameDurations(dataSet) {
+    const durations = dataSet.getNumbers(0x00181065);
+    if (durations.length > 1) {
+        // Each number is the time since the previous frame, so the first is always zero.
+        return (i) => durations[i + 1] || durations[1];
+    }
+    const rate = dataSet.getNumber(0x00082144, 0) || dataSet.getNumber(0x00180040, 0);
+    const duration = dataSet.getNumber(0x00181063, 0) || (rate > 0 ? 1000 / rate : 0);
+    return duration > 0 ? () => duration : null;
 }
 
 function dicomIsType(reader, position) {

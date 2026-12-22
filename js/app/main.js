@@ -31,7 +31,8 @@
     const activeImage = () => workspace.active && workspace.active.activeImage;
     const hasImage = () => !!activeImage();
     const hasPages = () => hasImage() && activeImage().pageCount > 1;
-    const showPage = (step) => activeImage().showPage(activeImage().pageIndex + step);
+    const showPage = (step) => activeImage().goToPage(activeImage().pageIndex + step);
+    const canPlay = () => hasImage() && activeImage().canPlay;
 
     // Most shortcuts avoid Ctrl, since browsers reserve or already use those combinations.
     // The key is compared to event.code if it's more than one character long.
@@ -62,6 +63,9 @@
         // These keys also scroll, so leave them alone when there's nothing else to do.
         nextPage: { label: "Next Page", keys: { key: "PageDown", name: "Page Down" }, isOptional: true, enabled: hasPages, run: () => showPage(1) },
         previousPage: { label: "Previous Page", keys: { key: "PageUp", name: "Page Up" }, isOptional: true, enabled: hasPages, run: () => showPage(-1) },
+        firstPage: { label: "First Page", keys: { key: "Home" }, isOptional: true, enabled: hasPages, run: () => showPage(-Infinity) },
+        lastPage: { label: "Last Page", keys: { key: "End" }, isOptional: true, enabled: hasPages, run: () => showPage(Infinity) },
+        play: { label: "Play", keys: { key: "Space", name: "Space" }, isOptional: true, enabled: canPlay, checked: () => canPlay() && !!activeImage().isPlaying, run: () => activeImage().togglePlaying() },
         smoothing: settingCommand("smoothing", "Smooth Enlarged Images"),
         wordWrap: settingCommand("wordwrap", "Word Wrap"),
         statusBar: settingCommand("statusbar", "Status Bar"),
@@ -96,7 +100,7 @@
         { label: "View", items: () => [
             c.viewContent, c.viewStructure, c.viewHex, MENU_SEPARATOR,
             c.zoomIn, c.zoomOut, c.zoomActual, c.zoomFit, MENU_SEPARATOR,
-            c.nextPage, c.previousPage, MENU_SEPARATOR,
+            c.nextPage, c.previousPage, c.firstPage, c.lastPage, c.play, MENU_SEPARATOR,
             c.smoothing, c.wordWrap, c.statusBar, MENU_SEPARATOR,
             c.themeAuto, c.themeLight, c.themeDark, MENU_SEPARATOR,
             c.fullScreen
@@ -193,10 +197,12 @@
     async function exportImage(mimeType, extension) {
         const name = activeDocument().file.name;
         try {
-            const blob = await activeImage().toBlob(mimeType);
+            const image = activeImage();
+            const suffix = image.pageCount > 1 ? "-" + (image.pageIndex + 1) : "";
+            const blob = await image.toBlob(mimeType);
             const link = document.createElement("a");
             link.href = URL.createObjectURL(blob);
-            link.download = name.replace(/\.[^.]*$/, "") + "." + extension;
+            link.download = name.replace(/\.[^.]*$/, "") + suffix + "." + extension;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 60000);
         } catch (e) {
@@ -233,6 +239,10 @@
         if (event.key === "F10" && !event.shiftKey) {
             event.preventDefault();
             menuBar.focus();
+            return;
+        }
+        // The space bar also activates buttons.
+        if (event.key === " " && event.target.closest("button, input, a, summary")) {
             return;
         }
         for (const id in commands) {

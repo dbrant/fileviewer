@@ -59,6 +59,11 @@ class RiffParser {
         this.type = "";
         this.dataSize = 0;
         this.sizes = {};
+        // The frames of an animated cursor
+        this.icons = [];
+        this.sequence = [];
+        this.stepDurations = [];
+        this.stepDuration = 0;
         // How much more of the frames to go through
         this.scanLimit = READER_SCAN_LIMIT;
     }
@@ -75,6 +80,9 @@ class RiffParser {
         const { reader } = this;
         // Large AVI files consist of several of these.
         this.addChunks(results, 0, reader.length(), "", 0);
+        if (this.icons.length > 0) {
+            this.setCursorContent();
+        }
         if (this.type === "WAVE" || this.type === "RMP3") {
             const { format } = this;
             const samples = format && format.tag !== 1 && this.sampleCount ? this.sampleCount : 0;
@@ -83,6 +91,19 @@ class RiffParser {
                 results.add("Duration", formatDuration(duration));
             }
         }
+    }
+
+    setCursorContent() {
+        const { icons, stepDurations } = this;
+        const steps = this.sequence.filter((index) => index < icons.length);
+        this.reader.setContent({
+            type: "image",
+            pageLabel: "Frame",
+            pageCount: steps.length || icons.length,
+            getPage: (i) => icons[steps.length > 0 ? steps[i] : i],
+            getDuration: (i) => (stepDurations[i] || this.stepDuration) * 1000 / 60,
+            autoPlay: true
+        });
     }
 
     addChunks(node, position, end, listType, depth) {
@@ -237,7 +258,24 @@ class RiffParser {
             case "idx1":
                 node.add("Entries", Math.floor(size / 16));
                 break;
+            case "icon":
+                // These are complete ICO or CUR files. Very old files can have plain bitmaps instead.
+                if (reader.matches(start, [ 0, 0, 1, 0 ]) || reader.matches(start, [ 0, 0, 2, 0 ])) {
+                    this.icons.push(reader.blobAt(start, size, "image/x-icon"));
+                }
+                break;
+            case "seq ":
+            case "rate": {
+                if (this.type !== "ACON") {
+                    break;
+                }
+                const numbers = Array.from({ length: Math.min(Math.floor(size / 4), 10000) }, (_, i) => uint(i * 4));
+                node.add(id === "rate" ? "Durations in 1/60 seconds" : "Frames", numbers.join(" "));
+                this[id === "rate" ? "stepDurations" : "sequence"] = numbers;
+                break;
+            }
             case "anih": {
+                this.stepDuration = uint(28);
                 node.add("Frames", uint(4));
                 node.add("Steps", uint(8));
                 node.add("Size", uint(12) + " × " + uint(16));

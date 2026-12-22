@@ -4,6 +4,7 @@ A universal file viewer that runs in the browser. It displays files of all kinds
 
 - Open any number of files at once, each in its own tab. Drag and drop them, paste them, or use the File menu.
 - Each file has a **Content** view, a **Structure** view, and a **Hex** view.
+- If a file has several images, such as the pages of a TIFF or the frames of an animation, a bar below the image switches between them, and plays them if they're timed.
 - Files are recognized by their contents, even if their extension is wrong.
 - Images and other files embedded within a file (such as the thumbnail in a photo) are parsed recursively.
 - Files can be of any size, such as videos of many gigabytes. Only the parts that are needed are loaded into memory.
@@ -27,6 +28,8 @@ Images are decoded by the browser if it supports the format, and by our own code
 - TIFF: Zstandard, WebP, and other rare types of compression.
 - PSD: layer effects and adjustment layers, which matter only if the file was saved without a merged image.
 - DICOM: images that are compressed as MPEG video.
+- GIF, PNG, WebP, and AVIF: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.
+- HEIF: only the main image is shown, if the browser supports the format at all.
 
 ## How it's organized
 
@@ -89,8 +92,9 @@ The reader loads parts of the file as they are used, and keeps only the most rec
 It can also call these methods of the reader:
 
 - `setContent(content)` provides something to display. The types are:
-    - `{ type: "bitmap", imageData }` for decoded pixels. For several pages or frames, use `{ type: "bitmap", pageCount, getPage, pageLabel }`, where `getPage(index)` returns the pixels of a page.
+    - `{ type: "bitmap", imageData }` for decoded pixels.
     - `{ type: "image", blob }` for an image that the browser can decode, including SVG. A format that is converted to vector graphics can use this.
+    - `{ type: "bitmap", pageCount, getPage }` or `{ type: "image", pageCount, getPage }` for several pages or frames, where `getPage(index)` returns the pixels or the blob of a page. Pages can also have names and durations. See `js/viewers/imageViewer.js` for all of the options.
     - `{ type: "text", text }` for plain text.
     - `{ type: "audio", blob }` and `{ type: "video", blob }` for media that the browser can play.
 - `setFallbackContent(callback)` provides a function that returns the content, to call only if the browser can't display the file by itself.

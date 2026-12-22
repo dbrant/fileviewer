@@ -340,11 +340,67 @@ ul.notice {
     color: var(--color-text);
 }
 
-.pager {
+.page-bar {
     display: flex;
+    flex: none;
     align-items: center;
-    margin-left: auto;
+    gap: 2px;
+    padding: 4px 8px;
+    border-top: 1px solid var(--color-border);
+    background: var(--bg-chrome);
     font-variant-numeric: tabular-nums;
+    user-select: none;
+}
+
+.page-bar button {
+    display: flex;
+    padding: 6px;
+    border-radius: 4px;
+}
+
+.page-bar button:hover:enabled {
+    background: var(--bg-hover);
+}
+
+.page-bar button:disabled {
+    opacity: 0.35;
+}
+
+.page-bar svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+}
+
+.page-bar label {
+    padding: 0 6px;
+    white-space: nowrap;
+}
+
+.page-bar input[type="text"] {
+    padding: 2px 4px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--bg-surface);
+    color: inherit;
+    font: inherit;
+    text-align: center;
+}
+
+.page-bar input[type="range"] {
+    flex: 0 1 360px;
+    min-width: 48px;
+    margin: 0 8px;
+    accent-color: var(--bg-accent);
+}
+
+.page-bar-description {
+    flex: 1;
+    overflow: hidden;
+    min-width: 0;
+    color: var(--color-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 

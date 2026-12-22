@@ -151,7 +151,7 @@ class TiffStructure {
     getText(entry) {
         // There can be several strings, separated by nulls.
         const bytes = this.getBytes(entry);
-        return decodeText(bytes).replace(/[\0 ]+$/, "").replace(/\0+/g, "; ");
+        return !bytes ? "" : decodeText(bytes).replace(/[\0 ]+$/, "").replace(/\0+/g, "; ");
     }
 }
 

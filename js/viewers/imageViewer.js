@@ -17,15 +17,31 @@
 
 const ZOOM_LEVELS = [ 0.02, 0.05, 0.1, 0.17, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32 ];
 
+// If the first page can't be displayed, how many of the next ones to try
+const MAX_PAGE_ATTEMPTS = 10;
+
+// Used for frames that don't have a duration, in milliseconds
+const DEFAULT_FRAME_DURATION = 100;
+
+// Formats whose animations can be split into frames by the browser
+const BROWSER_ANIMATION_TYPES = [ "image/gif", "image/png", "image/webp", "image/avif" ];
+
 /*
  Displays an image that can be zoomed and panned. Accepts these types of content:
 
  { type: "bitmap", imageData: ImageData }
- { type: "bitmap", pageCount, getPage, pageLabel }
-     For files with several images. The function returns the ImageData for an index, and is
-     called when the page is first shown. The label is what to call it, such as "Frame".
  { type: "image", blob: Blob }
      For formats that the browser can decode.
+ { type: "bitmap" or "image", pageCount, getPage, pageLabel, getPageName, getDuration, autoPlay, loopCount }
+     For files with several images. All but the first two are optional.
+     getPage(index)      Returns the ImageData or Blob of a page, or a promise. It's called each
+                         time the page is shown.
+     pageLabel           What to call a page, such as "Frame". The default is "Page".
+     getPageName(index)  Returns a name or description to show for a page, if it has any.
+     getDuration(index)  Returns for how long to show a page, in milliseconds, which makes it
+                         possible to play the pages. It's called after getPage.
+     autoPlay            True to start playing right away.
+     loopCount           How often to play the pages. The default is to repeat forever.
  */
 class ImageViewer {
 
@@ -56,6 +72,14 @@ class ImageViewer {
                 this.zoomToFit();
             }
         });
+        this.element.addEventListener("keydown", (event) => {
+            // If the image doesn't fit, these keys scroll.
+            const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+            if (step && this.fitting && this.pageCount > 1 && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                event.preventDefault();
+                this.goToPage(this.pageIndex + step);
+            }
+        });
         this.initPanning();
 
         this.resizeObserver = new ResizeObserver(() => {
@@ -67,88 +91,224 @@ class ImageViewer {
 
     // Rejects if the image can't be displayed.
     async load(content) {
-        if (content.type === "bitmap") {
-            this.image = document.createElement("canvas");
-            if (content.getPage) {
-                this.content = content;
-                this.pageCount = content.pageCount;
+        this.content = content.getPage ? content : { pageCount: 1, getPage: () => content.imageData || content.blob };
+        for (let i = 0; !this.image; i++) {
+            try {
+                this.pageIndex = i;
+                await this.loadPage(i);
+            } catch (e) {
+                if (i + 1 >= Math.min(this.content.pageCount, MAX_PAGE_ATTEMPTS)) {
+                    throw e;
+                }
             }
-            this.drawBitmap(content.getPage ? content.getPage(0) : content.imageData);
-            if (this.pageCount > 1) {
-                this.createToolbar(content.pageLabel || "Page");
+        }
+        if (content.blob && BROWSER_ANIMATION_TYPES.includes(content.blob.type)) {
+            try {
+                await this.loadAnimation(content.blob);
+            } catch (e) {
+                // The browser plays the animation by itself, but without controls.
+                console.log("Could not split the animation into frames: " + e);
             }
-        } else {
+        }
+        this.pageCount = this.content.pageCount;
+        this.resizeObserver.observe(this.element);
+        if (this.pageCount > 1) {
+            this.pageBar = new PageBar(this);
+            this.toolbar = this.pageBar.element;
+            if (this.content.autoPlay) {
+                this.play();
+            }
+        }
+    }
+
+    // Replaces an animated image with its individual frames.
+    async loadAnimation(blob) {
+        if (typeof ImageDecoder === "undefined" || !await ImageDecoder.isTypeSupported(blob.type)) {
+            return;
+        }
+        const decoder = this.decoder = new ImageDecoder({ data: blob.stream(), type: blob.type });
+        await decoder.tracks.ready;
+        if (!decoder.tracks.selectedTrack.animated) {
+            decoder.close();
+            return;
+        }
+        // The number of frames isn't final until all of the data has been read.
+        await decoder.completed;
+        const { frameCount, repetitionCount } = decoder.tracks.selectedTrack;
+        if (frameCount < 2) {
+            decoder.close();
+            return;
+        }
+        const durations = [];
+        const animation = {
+            pageCount: frameCount,
+            pageLabel: "Frame",
+            getPage: async (index) => {
+                const { image } = await decoder.decode({ frameIndex: index });
+                durations[index] = image.duration / 1000;
+                return image;
+            },
+            getDuration: (index) => durations[index],
+            autoPlay: true,
+            loopCount: repetitionCount + 1
+        };
+        this.display(await animation.getPage(0));
+        this.content = animation;
+    }
+
+    // Loads and displays a page. Rejects if that's not possible.
+    async loadPage(index) {
+        let page = await this.content.getPage(index);
+        if (page instanceof Blob) {
+            page = await this.loadImage(page);
+        }
+        if (!this.isDestroyed) {
+            this.display(page);
+        }
+    }
+
+    loadImage(blob) {
+        return new Promise((resolve, reject) => {
             const image = new Image();
             image.draggable = false;
             image.alt = "";
-            this.url = URL.createObjectURL(content.blob);
-            await new Promise((resolve, reject) => {
-                image.onload = resolve;
-                image.onerror = () => reject(new Error("The browser can't display this image."));
-                image.src = this.url;
-            });
-            this.image = image;
-            this.isVector = content.blob.type === "image/svg+xml";
-            // Vector images don't necessarily have dimensions of their own.
-            this.width = image.naturalWidth || 512;
-            this.height = image.naturalHeight || 512;
-        }
-        this.image.classList.add("image-viewer-image");
-        this.element.append(this.image);
-        this.resizeObserver.observe(this.element);
-        this.zoomToFit();
-    }
-
-    drawBitmap(imageData) {
-        this.width = this.image.width = imageData.width;
-        this.height = this.image.height = imageData.height;
-        this.image.getContext("2d").putImageData(imageData, 0, 0);
-    }
-
-    createToolbar(label) {
-        this.toolbar = document.createElement("div");
-        this.toolbar.className = "pager";
-        this.pagerText = document.createElement("span");
-        this.pagerText.setAttribute("aria-live", "polite");
-        this.pagerButtons = [ [ -1, "‹", "Previous" ], [ 1, "›", "Next" ] ].map(([ step, symbol, name ]) => {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.textContent = symbol;
-            button.title = name + " " + label.toLowerCase();
-            button.setAttribute("aria-label", button.title);
-            button.addEventListener("click", () => this.showPage(this.pageIndex + step));
-            return button;
+            image.onload = () => resolve(image);
+            image.onerror = () => {
+                URL.revokeObjectURL(image.src);
+                reject(new Error("The browser can't display this image."));
+            };
+            this.isVector = blob.type === "image/svg+xml";
+            image.src = URL.createObjectURL(blob);
         });
-        this.toolbar.append(this.pagerButtons[0], this.pagerText, this.pagerButtons[1]);
-        this.pageLabel = label;
-        this.updateToolbar();
     }
 
-    updateToolbar() {
-        this.pagerText.textContent = this.pageLabel + " " + (this.pageIndex + 1) + " of " + this.pageCount + (this.pageError ? " can't be displayed" : "");
-        this.pagerText.title = this.pageError || "";
-        this.pagerButtons[0].disabled = this.pageIndex === 0;
-        this.pagerButtons[1].disabled = this.pageIndex === this.pageCount - 1;
-    }
-
-    showPage(index) {
-        if (index < 0 || index >= this.pageCount) {
+    // Accepts an image element, an ImageData, or a VideoFrame.
+    display(page) {
+        const oldImage = this.image, oldWidth = this.width, oldHeight = this.height;
+        if (page instanceof HTMLImageElement) {
+            this.image = page;
+            // Vector images don't necessarily have dimensions of their own.
+            this.width = page.naturalWidth || 512;
+            this.height = page.naturalHeight || 512;
+        } else {
+            this.width = page.displayWidth || page.width;
+            this.height = page.displayHeight || page.height;
+            if (!(oldImage instanceof HTMLCanvasElement)) {
+                this.image = document.createElement("canvas");
+            }
+            const context = this.image.getContext("2d");
+            if (this.image.width !== this.width || this.image.height !== this.height) {
+                this.image.width = this.width;
+                this.image.height = this.height;
+            } else {
+                context.clearRect(0, 0, this.width, this.height);
+            }
+            if (page instanceof ImageData) {
+                context.putImageData(page, 0, 0);
+            } else {
+                context.drawImage(page, 0, 0);
+                page.close();
+            }
+        }
+        if (this.image === oldImage && this.width === oldWidth && this.height === oldHeight) {
             return;
         }
-        this.pageIndex = index;
-        this.pageError = null;
-        try {
-            this.drawBitmap(this.content.getPage(index));
-        } catch (e) {
-            this.pageError = String(e);
-            this.drawBitmap(new ImageData(this.width, this.height));
-        }
+        // Set the size before adding the image, so that the scroll position stays the same.
+        this.image.classList.add("image-viewer-image");
         if (this.fitting) {
             this.zoomToFit();
         } else {
             this.applyScale(this.scale);
         }
-        this.updateToolbar();
+        if (this.image !== oldImage) {
+            this.element.replaceChildren(this.image);
+            if (oldImage) {
+                URL.revokeObjectURL(oldImage.src);
+            }
+        }
+    }
+
+    // Shows a page because the user asked for it.
+    goToPage(index) {
+        this.pause();
+        return this.showPage(index);
+    }
+
+    async showPage(index) {
+        this.pageIndex = Math.max(0, Math.min(index, this.pageCount - 1));
+        this.pageBar.update();
+        // If a page is still loading, the loop below continues with the one that's needed now.
+        if (this.isLoadingPage) {
+            return;
+        }
+        this.isLoadingPage = true;
+        let shown;
+        do {
+            shown = this.pageIndex;
+            let error = "";
+            try {
+                await this.loadPage(shown);
+            } catch (e) {
+                error = "Can't be displayed: " + (e.message || e);
+                if (!this.isDestroyed) {
+                    this.display(new ImageData(this.width, this.height));
+                }
+            }
+            this.pageError = error;
+        } while (shown !== this.pageIndex && !this.isDestroyed);
+        this.isLoadingPage = false;
+        this.pageBar.update();
+    }
+
+    get canPlay() {
+        return this.pageCount > 1 && !!this.content.getDuration;
+    }
+
+    play() {
+        this.isPlaying = true;
+        this.playCount = 0;
+        this.shownAt = performance.now();
+        if (this.content.loopCount && this.pageIndex === this.pageCount - 1) {
+            this.showPage(0);
+        }
+        this.pageBar.update();
+        this.scheduleNextPage();
+    }
+
+    pause() {
+        this.isPlaying = false;
+        clearTimeout(this.playTimer);
+        if (this.pageBar) {
+            this.pageBar.update();
+        }
+    }
+
+    togglePlaying() {
+        if (this.isPlaying) {
+            this.pause();
+        } else {
+            this.play();
+        }
+    }
+
+    scheduleNextPage() {
+        const duration = this.content.getDuration(this.pageIndex) || DEFAULT_FRAME_DURATION;
+        const dueAt = this.shownAt + duration;
+        this.playTimer = setTimeout(async () => {
+            const isVisible = !this.element.closest(".inactive");
+            if (isVisible) {
+                if (this.pageIndex === this.pageCount - 1 && ++this.playCount >= (this.content.loopCount || Infinity)) {
+                    this.pause();
+                    return;
+                }
+                await this.showPage((this.pageIndex + 1) % this.pageCount);
+            }
+            if (this.isPlaying) {
+                // Make up for small delays, but don't rush after longer ones.
+                this.shownAt = Math.max(dueAt, performance.now() - duration);
+                this.scheduleNextPage();
+            }
+        }, dueAt - performance.now());
     }
 
     initPanning() {
@@ -251,7 +411,128 @@ class ImageViewer {
     }
 
     destroy() {
+        this.isDestroyed = true;
+        this.pause();
         this.resizeObserver.disconnect();
-        URL.revokeObjectURL(this.url);
+        if (this.decoder && this.decoder.state !== "closed") {
+            this.decoder.close();
+        }
+        if (this.image) {
+            URL.revokeObjectURL(this.image.src);
+        }
+    }
+}
+
+const PAGE_BAR_ICONS = {
+    play: "M4 2v12l10-6z",
+    pause: "M3 2h4v12h-4zM9 2h4v12h-4z",
+    first: "M2 3h2v10h-2zM13 3v10l-8-5z",
+    previous: "M11 3v10l-8-5z",
+    next: "M5 3v10l8-5z",
+    last: "M12 3h2v10h-2zM3 3v10l8-5z"
+};
+
+// The controls for switching between the pages of an image, shown below it.
+class PageBar {
+
+    constructor(viewer) {
+        this.viewer = viewer;
+        this.label = viewer.content.pageLabel || "Page";
+        const { pageCount } = viewer, label = this.label.toLowerCase();
+
+        this.element = document.createElement("div");
+        this.element.className = "page-bar";
+        this.element.setAttribute("role", "group");
+        this.element.setAttribute("aria-label", this.label + "s");
+
+        if (viewer.canPlay) {
+            this.playButton = this.addButton("play", "Play", () => viewer.togglePlaying());
+        }
+        this.backButtons = [
+            this.addButton("first", "First " + label, () => viewer.goToPage(0)),
+            this.addButton("previous", "Previous " + label, () => viewer.goToPage(viewer.pageIndex - 1))
+        ];
+
+        this.input = document.createElement("input");
+        this.input.type = "text";
+        this.input.inputMode = "numeric";
+        this.input.style.width = (String(pageCount).length + 2) + "ch";
+        this.input.setAttribute("aria-label", this.label + " number, of " + pageCount);
+        this.input.addEventListener("focus", () => this.input.select());
+        this.input.addEventListener("change", () => {
+            const number = parseInt(this.input.value, 10);
+            if (number) {
+                viewer.goToPage(number - 1);
+            } else {
+                this.update();
+            }
+        });
+        this.input.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") {
+                this.input.value = viewer.pageIndex + 1;
+                this.input.select();
+            }
+            // Digits and other keys would otherwise be taken as shortcuts.
+            if ((event.key.length === 1 || event.key === "Home" || event.key === "End") && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                event.stopPropagation();
+            }
+        });
+        const position = document.createElement("label");
+        position.append(this.label + " ", this.input, " of " + pageCount);
+        this.element.append(position);
+
+        this.forwardButtons = [
+            this.addButton("next", "Next " + label, () => viewer.goToPage(viewer.pageIndex + 1)),
+            this.addButton("last", "Last " + label, () => viewer.goToPage(pageCount - 1))
+        ];
+
+        this.slider = document.createElement("input");
+        this.slider.type = "range";
+        this.slider.min = 1;
+        this.slider.max = pageCount;
+        this.slider.setAttribute("aria-label", this.label);
+        this.slider.addEventListener("input", () => viewer.goToPage(this.slider.value - 1));
+
+        this.description = document.createElement("span");
+        this.description.className = "page-bar-description";
+        this.description.setAttribute("aria-live", "polite");
+        this.element.append(this.slider, this.description);
+        this.update();
+    }
+
+    addButton(icon, title, run) {
+        const button = document.createElement("button");
+        button.type = "button";
+        this.setIcon(button, icon, title);
+        button.addEventListener("click", run);
+        this.element.append(button);
+        return button;
+    }
+
+    setIcon(button, icon, title) {
+        const namespace = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(namespace, "svg"), path = document.createElementNS(namespace, "path");
+        svg.setAttribute("viewBox", "0 0 16 16");
+        svg.setAttribute("aria-hidden", "true");
+        path.setAttribute("d", PAGE_BAR_ICONS[icon]);
+        svg.append(path);
+        button.replaceChildren(svg);
+        button.title = title;
+        button.setAttribute("aria-label", title);
+    }
+
+    update() {
+        const { viewer } = this, { pageIndex, pageCount, isPlaying } = viewer;
+        this.backButtons.forEach((button) => { button.disabled = pageIndex === 0; });
+        this.forwardButtons.forEach((button) => { button.disabled = pageIndex === pageCount - 1; });
+        this.input.value = pageIndex + 1;
+        this.slider.value = pageIndex + 1;
+        this.slider.setAttribute("aria-valuetext", this.label + " " + (pageIndex + 1) + " of " + pageCount);
+        const { getPageName } = viewer.content;
+        this.description.textContent = this.description.title = viewer.pageError || (getPageName && getPageName(pageIndex)) || "";
+        if (this.playButton && this.isPlaying !== !!isPlaying) {
+            this.isPlaying = !!isPlaying;
+            this.setIcon(this.playButton, isPlaying ? "pause" : "play", isPlaying ? "Pause" : "Play");
+        }
     }
 }

@@ -25,7 +25,7 @@
  onStatusChange     Optional. The document sets this, and the viewer calls it.
  selectAll()        Optional.
  canZoom            Optional. True if it has the zoom methods of ImageViewer, and toBlob().
- toolbar            Optional. Element to show next to the names of the views.
+ toolbar            Optional. Element to show below the viewer.
  */
 const ContentViewers = {
     bitmap: ImageViewer,
@@ -213,7 +213,7 @@ class FileDocument {
         this.viewButtons[name].disabled = false;
         this.body.append(viewer.element);
         if (viewer.toolbar) {
-            this.viewButtons[name].parentElement.append(viewer.toolbar);
+            this.element.append(viewer.toolbar);
         }
     }
 

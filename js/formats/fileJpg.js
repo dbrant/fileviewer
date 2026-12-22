@@ -63,11 +63,23 @@ function parseJpg(reader) {
         reader.addWarning("Error while reading JPG: " + e);
     }
     const getContent = () => ({ type: "bitmap", pageCount: 1, getPage: () => jpegDecodeToImageData(reader.bytesAt(0)) });
-    if (parser.isLossless || parser.isJpegLs || parser.bitsPerSample > 8) {
-        // Browsers don't support these, and Chrome shows some of them as an empty image instead
-        // of reporting an error.
+    // Browsers don't support these, and Chrome shows some of them as an empty image instead
+    // of reporting an error.
+    const isUnusual = parser.isLossless || parser.isJpegLs || parser.bitsPerSample > 8;
+    const pictures = parser.getOtherPictures();
+    if (pictures.length > 0) {
+        reader.setContent({
+            type: "image",
+            pageLabel: "Image",
+            pageCount: pictures.length + 1,
+            getPage: (i) => i > 0 ? reader.blobAt(pictures[i - 1].position, pictures[i - 1].size, "image/jpeg")
+                : isUnusual ? getContent().getPage() : reader.blobAt(0, reader.length(), "image/jpeg"),
+            getPageName: (i) => i > 0 ? pictures[i - 1].type : parser.primaryType
+        });
+    } else if (isUnusual) {
         reader.setContent(getContent());
-    } else {
+    }
+    if (!isUnusual) {
         reader.setFallbackContent(getContent);
     }
     return results;
@@ -81,6 +93,7 @@ class JpgParser {
         this.iccParts = [];
         this.extendedXmp = {};
         this.multiPictures = [];
+        this.primaryType = "";
     }
 
     parse() {
@@ -343,15 +356,22 @@ class JpgParser {
             return;
         }
         const types = { 0x030000: "Primary image", 0x010001: "Large thumbnail (VGA)", 0x010002: "Large thumbnail (Full HD)", 0x020001: "Panorama",
-            0x020002: "Disparity image", 0x020003: "Multi-angle image" };
+            0x020002: "Stereo image", 0x020003: "Multi-angle image" };
         for (let p = entry.position; p + 16 <= entry.position + entry.size; p += 16) {
             const attributes = tiff.uintAt(p) & 0xFFFFFF, size = tiff.uintAt(p + 4), offset = tiff.uintAt(p + 8);
             const type = types[attributes] || "Image";
             node.add(type, size + " bytes, " + (offset === 0 ? "at the start of the file" : "at offset " + (tiff.origin + offset)));
             if (offset > 0) {
-                this.multiPictures.push({ type, position: tiff.origin + offset, size });
+                this.multiPictures.push({ type, position: tiff.origin + offset, size, isThumbnail: attributes >> 16 === 1 });
+            } else {
+                this.primaryType = type;
             }
         }
+    }
+
+    // Returns the pictures besides the main one that are worth displaying.
+    getOtherPictures() {
+        return this.multiPictures.filter(({ position, isThumbnail }) => !isThumbnail && this.reader.matches(position, [ 0xFF, 0xD8, 0xFF ]));
     }
 
     // Combines data that was divided into several segments.
