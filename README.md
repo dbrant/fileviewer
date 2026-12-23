@@ -6,7 +6,7 @@ A universal file viewer that runs in the browser. It displays files of all kinds
 - Each file has a **Content** view, a **Structure** view, and a **Hex** view.
 - If a file has several images, such as the pages of a TIFF or the frames of an animation, a bar below the image switches between them, and plays them if they're timed.
 - Files are recognized by their contents, even if their extension is wrong.
-- Images can be exported as PNG or JPEG. Drawings, such as those of CorelDRAW and Windows Metafiles, can also be exported as SVG.
+- Images can be exported as PNG or JPEG. Drawings, such as those of AutoCAD (DXF), CorelDRAW, and Windows Metafiles, can also be exported as SVG.
 - Images and other files embedded within a file (such as the thumbnail in a photo) are parsed recursively.
 - Files can be of any size, such as videos of many gigabytes. Only the parts that are needed are loaded into memory.
 - Everything is processed locally. Nothing is uploaded.
@@ -37,6 +37,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - PDF: encrypted files. Only the encryption settings and the parts that aren't encrypted are shown.
 - WMF: areas that are filled up to a border, and some rare ways of combining colors.
 - CDR (CorelDRAW 1 to X5, and the compressed and CMX files of Corel's clipart): the paragraph text of CorelDRAW 4, and all text of version 8 and later. Effects like lenses, PowerClips and extrusions are drawn as their plain shapes, PostScript fills and the vector patterns of version 6 and later as gray, and fonts are replaced with similar ones of the browser. Text in paragraph frames is wrapped at estimated widths. The files of CorelDRAW X6 and later show only their structure and preview image. Placed EPS files show the preview image that is stored with them. Pantone colors (used by CorelDRAW 1 to 5, and some CMX files) are mostly shown in shades of gray: their RGB values are in libcdr, under the Mozilla Public License 2.0, and could be added as a separate file that keeps that license (see `cdrPantoneToRgb` in `js/formats/cdrRenderer.js`).
+- DXF: solids, regions, and surfaces (their shapes are in the format of the ACIS modeler), objects of AutoCAD extensions, point clouds, shapes from SHX files, and text within types of lines. Attached PDF files aren't shown, and other attached files (images, other drawings, and OLE objects) only as an empty frame or by name. Text in AutoCAD's own SHX fonts uses similar fonts of the browser, so its width can be different. Parts that can't be shown are listed in a warning.
 - DICOM: images that are compressed as MPEG video.
 - Audio and video: only what the browser itself can play. A note says so if it can't show the picture of a video, or can't play the sound of an MKV file. Subtitles in MKV files aren't shown during playback.
 - GIF, PNG, WebP, and AVIF: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.

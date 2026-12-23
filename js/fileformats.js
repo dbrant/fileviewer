@@ -626,6 +626,23 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "DXF",
+        description: "AutoCAD Drawing Exchange Format.",
+        extensions: [ "dxf" ],
+        wikiTitle: "AutoCAD DXF",
+        scripts: [ "formats/dxfText.js", "formats/dxfRenderer.js", "formats/fileDxf.js" ],
+        detect: function(reader) {
+            if (reader.matches(0, "AutoCAD Binary DXF\r\n\x1A\0")) {
+                return true;
+            }
+            // Text files start with a section, which can be preceded by comments.
+            var start = reader.getAsciiStringAt(0, Math.min(reader.length(), 4096));
+            return /^(\xEF\xBB\xBF)?\s*(999[ \t]*(\r\n?|\n)[^\r\n]*(\r\n?|\n)\s*)*0[ \t]*(\r\n?|\n)[ \t]*SECTION\s/i.test(start);
+        },
+        parse: function(reader) { return parseDxf(reader); }
+    }),
+
+    new FileFormat({
         name: "RIFF",
         description: "General RIFF container format.",
         extensions: [ "riff" ],
