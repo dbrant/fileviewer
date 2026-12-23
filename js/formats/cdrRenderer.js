@@ -421,6 +421,9 @@ class CdrSvgWriter {
         }
         this.width = width;
         this.height = height;
+        // Browsers draw very thin lines with gaps. Large pages are usually shown at a reduced size, so
+        // they need thicker lines.
+        this.minimumStroke = Math.max(0.5, Math.max(width, height) * CDR_SVG_SCALE / 1200);
         // Inches with y up, to points with y down
         this.pageTransform = [ CDR_SVG_SCALE, 0, (width / 2 - (page.offsetX || 0)) * CDR_SVG_SCALE, 0, -CDR_SVG_SCALE, height / 2 * CDR_SVG_SCALE ];
         this.bounds = null;
@@ -714,8 +717,7 @@ class CdrSvgWriter {
             const [ ox, oy ] = cdrApply(transform, 0, 0), [ ux, uy ] = cdrApply(transform, 1, 0), [ vx, vy ] = cdrApply(transform, 0, 1);
             width *= Math.max(Math.hypot(ux - ox, uy - oy), Math.hypot(vx - ox, vy - oy)) / CDR_SVG_SCALE;
         }
-        // A width of zero is the thinnest line that can be shown.
-        const strokeWidth = width > 0 ? width * CDR_SVG_SCALE : 0.5;
+        const strokeWidth = Math.max(width * CDR_SVG_SCALE, this.minimumStroke);
         const result = [ "stroke=\"" + this.color(outline.color) + "\"", "stroke-width=\"" + this.format(strokeWidth) + "\"" ];
         if (outline.caps === 1) {
             result.push("stroke-linecap=\"round\"");
@@ -725,8 +727,7 @@ class CdrSvgWriter {
         result.push(outline.join === 1 ? "stroke-linejoin=\"round\"" : outline.join === 2 ? "stroke-linejoin=\"bevel\"" : "stroke-miterlimit=\"10\"");
         if (outline.dashes && outline.dashes.length >= 2 && outline.isDashed) {
             // Dashes are measured in widths of the line.
-            const unit = Math.max(strokeWidth, 0.5);
-            result.push("stroke-dasharray=\"" + outline.dashes.map((dash) => this.format(Math.max(dash, 0.1) * unit)).join(" ") + "\"");
+            result.push("stroke-dasharray=\"" + outline.dashes.map((dash) => this.format(Math.max(dash, 0.1) * strokeWidth)).join(" ") + "\"");
         }
         return result;
     }
@@ -820,8 +821,9 @@ class CdrSvgWriter {
             return;
         }
         const { x1, y1, x2, y2 } = object.bitmap;
-        // The image's corners: (0, 0) is the top left, at (x1, y2), y going down.
-        const m = cdrMultiply([ (x2 - x1) / bitmap.width, 0, x1, 0, -(y2 - y1) / bitmap.height, y2 ], transform);
+        // The box can be given from any of its corners, which doesn't flip the image.
+        const left = Math.min(x1, x2), top = Math.max(y1, y2);
+        const m = cdrMultiply([ Math.abs(x2 - x1) / bitmap.width, 0, left, 0, -Math.abs(y2 - y1) / bitmap.height, top ], transform);
         const corners = [ [ 0, 0 ], [ bitmap.width, 0 ], [ 0, bitmap.height ], [ bitmap.width, bitmap.height ] ].map(([ x, y ]) => cdrApply(m, x, y));
         this.extendBounds(this.getBox(corners.map((p) => [ "L", ...p ])));
         let clip = "";

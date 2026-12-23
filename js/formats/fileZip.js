@@ -46,8 +46,8 @@ const ZIP_FILE_TYPES = [
     { type: "Android library", extension: "AAR", files: [ "AndroidManifest.xml", "classes.jar" ] },
     { type: "iOS application", extension: "IPA", files: [ /^Payload\/[^/]+\.app\// ] },
     { type: "Exported Samsung S-Note file", extension: "SNB", files: [ "snote/snote.xml" ] },
-    { type: "CorelDRAW image", extension: "CDR", files: [ "content/riffData.cdr" ] },
-    { type: "CorelDRAW image", extension: "CDR", files: [ "content/root.dat" ] },
+    { type: "CorelDRAW drawing", extension: "CDR", files: [ "content/riffData.cdr" ], show: zipShowCdr },
+    { type: "CorelDRAW drawing", extension: "CDR", files: [ "content/root.dat" ], show: zipShowCdr },
     { type: "Serif DrawPlus document", extension: "DPP", files: [ "Root.xml", "summary.xml", "preview.png" ] },
     { type: "Serif PagePlus document", extension: "PPP", files: [ "Root.xml", "summary.xml", "preview.jpg" ] },
     { type: "Google Earth location data", extension: "KMZ", files: [ /^[^/]+\.kml$/ ] },
@@ -66,9 +66,10 @@ const ZIP_FILE_TYPES = [
 ];
 
 // Where some formats keep a picture of the document
-const ZIP_PREVIEW_NAMES = /^(docProps\/thumbnail\.(jpe?g|png)|Thumbnails\/thumbnail\.png|preview\.(png|jpe?g)|previews\/(preview|page1|thumbnail)\.(png|bmp|jpe?g)|QuickLook\/Thumbnail\.(png|jpe?g)|mergedimage\.png|Metadata\/thumbnail\.png)$/i;
+const ZIP_PREVIEW_NAMES = /^(docProps\/thumbnail\.(jpe?g|png)|Thumbnails\/thumbnail\.png|preview\.(png|jpe?g)|previews\/(preview|page1|thumbnail)\.(png|bmp|jpe?g)|QuickLook\/Thumbnail\.(png|jpe?g)|mergedimage\.png|Metadata\/thumbnail\.png|metadata\/thumbnails\/page1\.(bmp|png))$/i;
 
 const ZIP_MAX_PREVIEW_SIZE = 1 << 26;
+const ZIP_MAX_DRAWING_SIZE = 1 << 28;
 
 function parseZip(reader) {
     const results = new ResultNode("ZIP structure");
@@ -98,6 +99,10 @@ function parseZip(reader) {
         const node = results.add("Files", files.length + ", " + total + " bytes when unpacked");
         addLimited(node, files.length, (i) => zipDescribeFile(node, files[i]), 10000);
 
+        if (type && type.show) {
+            type.show(zip, results);
+        }
+
         const preview = files.find((file) => ZIP_PREVIEW_NAMES.test(file.name) && file.size < ZIP_MAX_PREVIEW_SIZE);
         const data = preview ? zip.extract(preview) : null;
         if (data) {
@@ -111,6 +116,23 @@ function parseZip(reader) {
         reader.addWarning("Error while reading ZIP: " + e);
     }
     return results;
+}
+
+// Up to version X5, the drawing is a single file, like those of older versions.
+function zipShowCdr(zip, results) {
+    const { reader } = zip;
+    const file = zip.files.find(({ name }) => name === "content/riffData.cdr");
+    if (!file) {
+        reader.addWarning("Drawings of CorelDRAW X6 and later can't be shown.");
+        return;
+    }
+    const data = file.size <= ZIP_MAX_DRAWING_SIZE ? zip.extract(file) : null;
+    if (!data) {
+        reader.addWarning("The drawing couldn't be unpacked.");
+        return;
+    }
+    loadFormatScripts("CDR");
+    cdrReadZipped(reader, results.add("Drawing"), data);
 }
 
 function zipDescribeFile(parent, file) {

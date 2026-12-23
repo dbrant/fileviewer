@@ -27,7 +27,7 @@
 
 const CDR_CHUNK_NAMES = {
     vrsn: "Version", DISP: "Preview image", mcfg: "Page settings", loda: "Object data", lobj: "Object data", trfd: "Transformation", outl: "Outline",
-    fild: "Fill", fill: "Fill", arrw: "Arrowhead", flgs: "Flags", bmp: "Bitmap", bmpf: "Pattern", font: "Font", stlt: "Text styles", styd: "Text style",
+    fild: "Fill", fill: "Fill", arrw: "Arrowhead", flgs: "Flags", bmp: "Bitmap", bmpf: "Pattern", font: "Font", stlt: "Styles", styd: "Style",
     txsm: "Text", bbox: "Bounding box", spnd: "Object number", iccd: "ICC profile", udta: "User data", obbx: "Bounding box", usdn: "Object number",
     ppdt: "Spline points", ftil: "Fill transformation", uidr: "Color palette", vpat: "Vector pattern", ole2: "Embedded objects", olel: "Embedded object",
     summ: "Summary", stsh: "Style sheet", tspc: "Text", btxt: "Text", strl: "Text", bshp: "Bitmap"
@@ -35,7 +35,7 @@ const CDR_CHUNK_NAMES = {
 
 const CDR_LIST_NAMES = {
     doc: "Document", page: "Page", layr: "Layer", obj: "Object", grp: "Group", lnkg: "Link group", vect: "Vector pattern", clpt: "Clipping",
-    cmpr: "Compressed", filt: "Fills", otlt: "Outlines", fntt: "Fonts", bmpt: "Bitmaps", stlt: "Text styles", styl: "Text style", arrt: "Arrowheads",
+    cmpr: "Compressed", filt: "Fills", otlt: "Outlines", fntt: "Fonts", bmpt: "Bitmaps", stlt: "Styles", styl: "Style", arrt: "Arrowheads",
     gobj: "Objects", lgob: "Layer object", INFO: "Information", sytr: "Symbols", syml: "Symbol", masterpage: "Master page"
 };
 
@@ -97,9 +97,7 @@ function cdrRead(reader, results) {
         if (!complete) {
             reader.addWarning("The compressed data is incomplete.");
         }
-        const inner = new DataReader(data);
-        inner.addWarning = reader.addWarning.bind(reader);
-        inner.setEmbeddedPreview = reader.setEmbeddedPreview.bind(reader);
+        const inner = cdrInnerReader(reader, data);
         const node = results.add("Unpacked file", inner.matches(8, "CMX1") ? "Corel Presentation Exchange (CMX)" : "CorelDRAW drawing");
         if (inner.matches(8, "CMX1")) {
             reader.setFormatDetails({ name: "CPX", description: "Compressed Corel Presentation Exchange (CMX) drawing." });
@@ -112,6 +110,27 @@ function cdrRead(reader, results) {
         return new CmxParser(reader).parse(results);
     }
     return new CdrRiffParser(reader).parse(results);
+}
+
+// A reader for a drawing that was unpacked, which reports to the reader of the whole file
+function cdrInnerReader(reader, data) {
+    const inner = new DataReader(data);
+    inner.addWarning = reader.addWarning.bind(reader);
+    inner.setEmbeddedPreview = reader.setEmbeddedPreview.bind(reader);
+    inner.setFormatDetails = reader.setFormatDetails.bind(reader);
+    return inner;
+}
+
+// Shows the drawing that is in a ZIP file.
+function cdrReadZipped(reader, results, data) {
+    try {
+        const drawing = cdrRead(cdrInnerReader(reader, data), results);
+        if (drawing) {
+            cdrSetContent(reader, drawing);
+        }
+    } catch (e) {
+        reader.addWarning("Error while reading CDR: " + e);
+    }
 }
 
 function cdrSetContent(reader, drawing) {
@@ -1033,6 +1052,9 @@ class CdrRiffParser extends CdrParserBase {
             case "styd":
                 this.readStyle(s);
                 break;
+            case "stlt":
+                this.readStyles(node, s, end);
+                break;
             case "txsm":
                 this.readTextModel(s, length);
                 break;
@@ -1488,7 +1510,7 @@ class CdrRiffParser extends CdrParserBase {
         node.value = id + ": " + name;
     }
 
-    // The text styles of versions 4 to 6. Each refers to its parent, whose properties it changes.
+    // The styles of versions 4 to 6. Each refers to its parent, whose properties it changes.
     readStyle(s) {
         if (this.version >= 700) {
             return;
@@ -1549,6 +1571,117 @@ class CdrRiffParser extends CdrParserBase {
             }
         });
         this.styles.set(id, style);
+    }
+
+    // The styles of version 7 and later are in a single record.
+    readStyles(node, s, end) {
+        if (this.version >= 1600) {
+            return;
+        }
+        const { pos } = s;
+        try {
+            try {
+                this.readStyleTables(s, end, this.version > 800);
+            } catch (e) {
+                if (this.version !== 800) {
+                    throw e;
+                }
+                // Some files of version 8 have the additional table of later versions.
+                s.pos = pos;
+                this.readStyleTables(s, end, true);
+            }
+            node.value = this.styles.size + (this.styles.size === 1 ? " style" : " styles");
+        } catch (e) {
+            this.drawing.warnings.add("The styles couldn't be read: " + e.message);
+        }
+    }
+
+    // First there are tables of fills, outlines, fonts and so on, then the styles, which refer to
+    // the rows of the tables by their numbers.
+    readStyleTables(s, end, hasExtraTable) {
+        const { version } = this;
+        const check = (count, size) => {
+            if (count * size > end - s.pos) {
+                throw new Error("Unexpected end of data.");
+            }
+            return count;
+        };
+        const readTable = (size, read) => {
+            const rows = new Map();
+            for (let count = check(s.u32(), size); count > 0; count--) {
+                const next = s.pos + size, id = s.u32();
+                if (read) {
+                    rows.set(id, read());
+                }
+                s.pos = next;
+            }
+            return rows;
+        };
+        const readReference = () => {
+            s.skip(4);
+            return s.u32();
+        };
+        const styles = new Map();
+        const styleCount = s.u32();
+        if (styleCount > 0) {
+            const fills = readTable(version >= 1300 ? 60 : 12, readReference);
+            const outlines = readTable(12, readReference);
+            const fonts = readTable(version >= 1000 ? 60 : 44, () => {
+                s.skip(version >= 1000 ? 20 : 12);
+                const font = this.fonts.get(s.u16());
+                s.skip(10);
+                const size = s.coordinate();
+                s.skip(version >= 1000 ? 8 : 0);
+                return { font: font && font.name, size, ...cdrFontStyle(s.u32() & 0xFFFF) };
+            });
+            const alignments = readTable(12, readReference);
+            const spacings = readTable(52, () => {
+                s.skip(20);
+                const line = s.s32();
+                s.skip(20);
+                // Either a share of the size of the font, or a length
+                return s.u32() === 0 && line > 0 ? line / 1000000 : undefined;
+            });
+            readTable(152);
+            readTable(784); // Tabs
+            for (let count = check(s.u32(), 56); count > 0; count--) { // Bullets
+                if (version >= 1300) {
+                    s.skip(version > 1300 ? 44 : 40);
+                    s.skip(s.u32() ? 68 : 12);
+                } else {
+                    s.skip(version >= 1000 ? 68 : 60);
+                    s.skip(s.u32() ? 16 : 8);
+                }
+            }
+            readTable(28); // Indents
+            readTable(version >= 1300 ? 36 : 32); // Hyphenation
+            readTable(28); // Drop caps
+            if (hasExtraTable) {
+                readTable(12);
+            }
+            for (let count = check(styleCount, 32); count > 0; count--) {
+                const kind = s.u32(), id = s.u32(), style = { parent: s.u32() };
+                s.skip(8);
+                const nameLength = s.u32() * (version >= 1200 ? 2 : 1);
+                s.skip(check(nameLength, 1));
+                style.fill = this.fills.get(fills.get(s.u32()));
+                style.outline = this.outlines.get(outlines.get(s.u32()));
+                if (kind > 1) {
+                    Object.assign(style, fonts.get(s.u32()));
+                    style.align = alignments.get(s.u32());
+                    style.spacing = spacings.get(s.u32());
+                    s.skip(hasExtraTable ? 8 : 4);
+                }
+                if (kind > 2) {
+                    s.skip(20);
+                }
+                styles.set(id, style);
+            }
+        }
+        if (s.pos > end) {
+            throw new Error("Unexpected end of data.");
+        }
+        this.styles = styles;
     }
 
     // The properties of a style, including those that it takes from its parents

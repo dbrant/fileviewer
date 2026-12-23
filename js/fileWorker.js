@@ -62,13 +62,27 @@ function packContent(content, transfer) {
     return result;
 }
 
+const loadedScripts = new Set();
+
+function runScripts(names) {
+    importScripts(...names);
+    names.forEach((name) => loadedScripts.add(name));
+}
+
+// Loads the scripts of another format, for files that contain one. This waits for them, so it can
+// be used while parsing.
+function loadFormatScripts(formatName) {
+    const { scripts } = FileFormatList.find((format) => format.name === formatName);
+    runScripts(scripts.filter((name) => !loadedScripts.has(name)));
+}
+
 // Loads scripts at the same time, but runs them in order.
 async function loadScripts(names) {
     if (names.length > 0) {
         // On its own, importScripts() requests each script only after it has received the previous one.
         // This puts them in the browser's cache. It doesn't matter if that fails.
         await Promise.allSettled(names.map(async (name) => (await fetch(name)).arrayBuffer()));
-        importScripts(...names);
+        runScripts(names);
     }
 }
 
