@@ -27,7 +27,7 @@ const DEFAULT_FRAME_DURATION = 100;
 const PAGE_LOADING_DELAY = 300;
 
 // Formats whose animations can be split into frames by the browser
-const BROWSER_ANIMATION_TYPES = [ "image/gif", "image/png", "image/webp", "image/avif" ];
+const BROWSER_ANIMATION_TYPES = [ "image/gif", "image/png", "image/webp", "image/avif", "image/jxl" ];
 
 /*
  Displays an image that can be zoomed and panned. Accepts these types of content:

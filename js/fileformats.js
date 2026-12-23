@@ -328,6 +328,21 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "JXL",
+        description: "JPEG XL image.",
+        extensions: [ "jxl" ],
+        wikiTitle: "JPEG XL",
+        scripts: METADATA_SCRIPTS.concat("formats/fileJxl.js"),
+        native: "image",
+        mimeType: "image/jxl",
+        detect: function(reader) {
+            // A container, or only the image data
+            return reader.matches(0, [ 0, 0, 0, 12, 0x4A, 0x58, 0x4C, 0x20, 13, 10, 0x87, 10 ]) || (reader.length() > 4 && reader.matches(0, [ 0xFF, 0x0A ]));
+        },
+        parse: function(reader) { return parseJxl(reader); }
+    }),
+
+    new FileFormat({
         name: "JPEG 2000",
         description: "Successor to JPEG, used in digital cinema, archives, and medicine.",
         extensions: [ "jp2", "j2k", "j2c", "jpc", "jpf", "jpx" ],
