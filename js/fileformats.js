@@ -615,6 +615,40 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "ELF",
+        description: "Program or library for Linux and other systems.",
+        extensions: [ "elf", "so", "o", "ko", "axf", "prx" ],
+        wikiTitle: "Executable and Linkable Format",
+        scripts: METADATA_SCRIPTS.concat("formats/exeSignature.js", "formats/fileExe.js", "formats/fileElf.js"),
+        detect: function(reader) {
+            return reader.length() >= 52 && reader.matches(0, "\x7FELF") && [ 1, 2 ].includes(reader.byteAt(4)) && [ 1, 2 ].includes(reader.byteAt(5));
+        },
+        parse: function(reader) { return parseElf(reader); }
+    }),
+
+    new FileFormat({
+        name: "Mach-O",
+        description: "Program or library for macOS or iOS.",
+        extensions: [ "dylib", "bundle", "macho" ],
+        wikiTitle: "Mach-O",
+        archiveTitle: "Mach-O",
+        scripts: METADATA_SCRIPTS.concat("formats/exeSignature.js", "formats/fileExe.js", "formats/fileMachO.js"),
+        detect: function(reader) {
+            if (reader.length() < 28) {
+                return false;
+            }
+            const magic = reader.uintBeAt(0);
+            // Java classes start in the same way as universal files, but with a version number that is at least 45.
+            if (magic === 0xCAFEBABE || magic === 0xCAFEBABF) {
+                const count = reader.uintBeAt(4);
+                return count > 0 && count < 40 && [ 1, 6, 7, 11, 12, 13, 14, 15, 16, 18 ].includes(reader.uintBeAt(8) & 0xFFFFFF);
+            }
+            return magic === 0xFEEDFACE || magic === 0xFEEDFACF || magic === 0xCEFAEDFE || magic === 0xCFFAEDFE;
+        },
+        parse: function(reader) { return parseMachO(reader); }
+    }),
+
+    new FileFormat({
         name: "BMP",
         description: "Windows or OS/2 bitmap.",
         extensions: [ "bmp", "dib" ],

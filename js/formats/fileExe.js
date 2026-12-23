@@ -76,6 +76,8 @@ const EXE_DOS_TOOLS = [ [ 0x1E, "PKLITE", "PKLITE (compressed)" ], [ 0x1C, "LZ09
     [ 0x24, "LHa's SFX", "LHA self-extracting archive" ], [ 0x24, "LHA's SFX", "LHA self-extracting archive" ], [ 0x24, "LH's SFX", "LH self-extracting archive" ], [ 0x20, "SFX by LARC", "LARC self-extracting archive" ],
     [ 0x1C, "diet", "DIET (compressed)" ], [ 0x1C, [ 0x01, 0x00, 0xFB ], "Borland TLINK" ] ];
 
+const EXE_GO_SYSTEMS = { aix: "AIX", android: "Android", dragonfly: "DragonFly BSD", freebsd: "FreeBSD", illumos: "illumos", linux: "Linux", netbsd: "NetBSD", openbsd: "OpenBSD", solaris: "Solaris" };
+
 const EXE_NE_SYSTEMS = { 0: "Unknown", 1: "OS/2", 2: "Windows", 3: "European DOS 4", 4: "Windows 386", 5: "Borland Operating System Services" };
 const EXE_NE_FLAGS = { 1: "single data segment", 2: "multiple data segments", 4: "global initialization", 8: "protected mode only", 0x800: "self-loading", 0x2000: "link errors", 0x8000: "library" };
 const EXE_NE_WINDOW_TYPES = { 1: "Full screen", 2: "Text, can run in a window", 3: "Graphical" };
@@ -186,6 +188,50 @@ function exeAddAppendedData(results, reader, start, end) {
         return;
     }
     exeAddNestedFile(node, reader, start, end - start);
+}
+
+// Describes what the compiler of the Go language stores in programs of all systems: its version, and the modules that
+// the program consists of. Returns the version and the system that the program is for, or null.
+function exeAddGoInfo(results, reader, offset, size) {
+    if (!reader.matches(offset, "\xFF Go buildinf:")) {
+        return null;
+    }
+    // Older versions have only pointers here.
+    if (!(reader.byteAt(offset + 15) & 2)) {
+        return { version: "Go", system: "" };
+    }
+    let position = offset + 32;
+    const readText = () => {
+        let length = 0, scale = 1, byte;
+        do {
+            byte = reader.byteAt(position++);
+            length += (byte & 0x7F) * scale;
+            scale *= 128;
+        } while (byte & 0x80 && scale < 2 ** 35);
+        const bytes = reader.bytesAt(position, Math.min(length, offset + size - position));
+        position += length;
+        return bytes;
+    };
+    const version = decodeString(readText(), "utf-8").replace(/^go/, "Go "), modules = readText(), node = results.add("Build information (Go)");
+    node.add("Version", version);
+    // There are marks of 16 bytes around the text.
+    const lines = modules.length > 32 ? new TextDecoder().decode(modules.subarray(16, modules.length - 16)).split("\n").map((line) => line.split("\t")) : [], needed = lines.filter(([ type ]) => type === "dep");
+    let system = "";
+    lines.forEach(([ type, name = "", detail = "" ]) => {
+        if (type === "path" || type === "mod") {
+            node.add(type === "path" ? "Package" : "Module", name + (detail ? " " + detail : ""));
+        } else if (type === "build") {
+            node.add("Setting", name);
+            system = name.startsWith("GOOS=") ? EXE_GO_SYSTEMS[name.substring(5)] || "" : system;
+        }
+    });
+    if (needed.length > 0) {
+        const list = node.add("Needed modules", needed.length);
+        addLimited(list, needed.length, (i) => {
+            list.add(needed[i][1] || "", needed[i][2] || "");
+        }, EXE_MAX_SHOWN);
+    }
+    return { version, system };
 }
 
 class ExeDosParser {
@@ -329,6 +375,7 @@ class ExePeParser {
         this.addPart("Load configuration", 10, (address) => this.addLoadConfiguration(address));
         this.addPart("Exceptions", 3, (address, size) => this.addExceptions(size));
         this.addPart("Relocations", 5, (address, size) => this.addRelocations(address, size));
+        const go = this.sections.filter(({ flags }) => flags & 0x40).map((section) => exeAddGoInfo(results, reader, section.offset, section.rawSize)).find((info) => info);
         const certificates = this.addCertificates();
         this.addRest(certificates);
 
@@ -336,11 +383,11 @@ class ExePeParser {
             time.key = "Hash of the contents";
             time.value = toHex(reader.uintLeAt(start + 4), 8) + " (in place of the time)";
         }
-        this.finish(summary, infoPosition, subsystem, resources, net, this.signer);
+        this.finish(summary, infoPosition, subsystem, resources, net, this.signer, go ? go.version : "");
     }
 
     // Adds a summary, and chooses the name and description of the format.
-    finish(summary, position, subsystem, resources, net, signer) {
+    finish(summary, position, subsystem, resources, net, signer, go) {
         const { reader, results } = this, bits = this.is64 ? "64-bit" : "32-bit";
         const isDriver = subsystem === 1 && !this.isDll || (this.flags & 0x1000) !== 0, isEfi = subsystem >= 10 && subsystem <= 13;
         const hasCode = this.sections.some((section) => section.flags & 0x20);
@@ -363,6 +410,7 @@ class ExePeParser {
         add("Version", info.get("FileVersion"));
         add("Copyright", info.get("LegalCopyright"));
         add("Signed by", signer);
+        add("Made with", go);
         add("Compressed or protected with", packer);
         results.nodes.splice(position, 0, ...items);
         reader.setFormatDetails({ name: isEfi ? "EFI" : this.isDll ? "DLL" : isDriver ? "SYS" : "EXE", description: kind + ", " + (isAnyProcessor ? ".NET" : bits + (net ? ", .NET" : "")) + ".", wikiTitle: "Portable Executable" });

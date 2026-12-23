@@ -178,8 +178,10 @@ function exeAddSignature(parent, bytes, depth) {
     // The hash of the program is in a structure that comes with the type of the content.
     const digest = content.children[1] ? exeFindAsn(content.children[1], 0x04) : null;
     for (const signer of signers) {
-        const serial = exeAsnHex(signer.get(1, 1)), algorithm = exeAsnOid(signer.get(2, 0));
-        const certificate = certificates.find((item) => item.serial === serial), name = certificate ? certificate.subject.short : "Unknown";
+        // The certificate is given by its issuer and serial number, or by an identifier. It can be missing.
+        const hasIssuer = signer.get(1).tag === 0x30, serial = hasIssuer ? exeAsnHex(signer.get(1, 1)) : "", algorithm = exeAsnOid(signer.get(2, 0));
+        const certificate = certificates.find((item) => item.serial === serial);
+        const name = certificate ? certificate.subject.short : hasIssuer ? "Unknown (with a certificate issued by " + exeAsnName(signer.get(1, 0)).short + ")" : "Unknown";
         result = result || name;
         const algorithmName = EXE_OIDS[algorithm] || algorithm;
         node.value = name + ", " + algorithmName;
