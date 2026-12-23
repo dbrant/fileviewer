@@ -494,6 +494,20 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "WMF",
+        description: "Windows Metafile.",
+        extensions: [ "wmf" ],
+        wikiTitle: "Windows Metafile",
+        scripts: [ "formats/fileWmf.js", "formats/wmfPlayer.js" ],
+        detect: function(reader) {
+            // There can be another header in front of it.
+            const start = reader.matches(0, [ 0xD7, 0xCD, 0xC6, 0x9A ]) ? 22 : 0;
+            return reader.length() >= start + 24 && [ 1, 2 ].includes(reader.ushortLeAt(start)) && reader.ushortLeAt(start + 2) === 9 && [ 0x100, 0x300 ].includes(reader.ushortLeAt(start + 4));
+        },
+        parse: function(reader) { return parseWmf(reader); }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],

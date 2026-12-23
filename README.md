@@ -34,6 +34,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - TIFF: Zstandard, WebP, and other rare types of compression.
 - PSD: layer effects and adjustment layers, which matter only if the file was saved without a merged image.
 - PDF: encrypted files. Only the encryption settings and the parts that aren't encrypted are shown.
+- WMF: areas that are filled up to a border, and some rare ways of combining colors.
 - DICOM: images that are compressed as MPEG video.
 - Audio and video: only what the browser itself can play. A note says so if it can't show the picture of a video, or can't play the sound of an MKV file. Subtitles in MKV files aren't shown during playback.
 - GIF, PNG, WebP, and AVIF: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.
