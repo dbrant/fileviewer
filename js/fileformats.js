@@ -81,6 +81,7 @@ function wikiLinkifyString(str) {
  useExtension   True if the format has no reliable signature. Files that nothing else
                 recognizes are then identified by their extension.
  wikiTitle      Title of the Wikipedia article about the format.
+ archiveTitle   Title of the page on Just Solve the File Format Problem, if it isn't the first extension.
  scripts        Files in the js directory that the worker loads before calling parse.
  detect         function(reader): returns true if the file has this format, or an object
                 with properties that override the ones here, for this file only.
@@ -98,6 +99,7 @@ var FileFormat = function(properties) {
     this.extensions = [];
     this.useExtension = false;
     this.wikiTitle = "";
+    this.archiveTitle = "";
     this.scripts = [];
     this.detect = function() { return false; };
     this.parse = null;
@@ -701,12 +703,25 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "MPEG-TS",
+        description: "MPEG transport stream.",
+        extensions: [ "ts", "m2ts", "mts", "m2t", "tp", "trp", "tod" ],
+        wikiTitle: "MPEG transport stream",
+        archiveTitle: "MPEG Transport Stream",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/videoStreams.js", "formats/fileMpeg.js", "formats/fileMpegTs.js"),
+        native: "video",
+        mimeType: "video/mp2t",
+        detect: function(reader) { return findTransportPackets(reader, 0) !== null; },
+        parse: function(reader) { return parseMpegTs(reader); }
+    }),
+
+    new FileFormat({
         name: "MPEG",
         description: "MPEG-1 or MPEG-2 video.",
         extensions: [ "mpg", "mpeg", "mpe", "vob", "m1v", "m2v", "m2p", "mpv" ],
         useExtension: true,
         wikiTitle: "MPEG program stream",
-        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileMpeg.js"),
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/videoStreams.js", "formats/fileMpeg.js"),
         native: "video",
         mimeType: "video/mpeg",
         detect: function(reader) {
@@ -966,6 +981,32 @@ var UnknownFileFormat = new FileFormat({
 });
 
 // The first two letters could also be the start of a text.
+// Finds the packets of a transport stream, which start with the same byte (0x47) at regular intervals. There can be
+// something in front of each packet (a time stamp) or after it (error correction data). The first packet can be
+// incomplete, and starts at most one packet after the given limit. Returns the position of the first header, the
+// interval, and the number of bytes in front of each header, or null if there are no such packets.
+function findTransportPackets(reader, limit) {
+    const isHeader = (position) => reader.byteAt(position) === 0x47 && (reader.byteAt(position + 3) & 0x30) !== 0;
+    const length = reader.length(), sizes = [ 188, 192, 204, 208 ];
+    for (let start = reader.indexOf([ 0x47 ], 0, limit + 208); start >= 0; start = reader.indexOf([ 0x47 ], start + 1, limit + 208)) {
+        for (const size of sizes) {
+            const count = Math.min(8, Math.floor((length - start - 188) / size) + 1), prefix = size === 192 ? 4 : 0;
+            // The usual positions need less evidence.
+            if (count < (start === prefix ? 3 : 8)) {
+                continue;
+            }
+            let i = 0;
+            while (i < count && isHeader(start + i * size)) {
+                i++;
+            }
+            if (i === count) {
+                return { start, size, prefix: Math.min(start, prefix) };
+            }
+        }
+    }
+    return null;
+}
+
 function looksLikeExe(reader) {
     if (reader.length() < 28 || !(reader.matches(0, "MZ") || reader.matches(0, "ZM"))) {
         return false;

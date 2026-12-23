@@ -32,8 +32,8 @@ let workerContent;
 
 // Returns the properties of a format that aren't functions.
 function describeFormat(format) {
-    const { name, description, extensions, wikiTitle, native, mimeType, soundTypes } = format;
-    return { name, description, extensions, wikiTitle, native, mimeType, soundTypes };
+    const { name, description, extensions, wikiTitle, archiveTitle, native, mimeType, soundTypes } = format;
+    return { name, description, extensions, wikiTitle, archiveTitle, native, mimeType, soundTypes };
 }
 
 // Prepares an image for being sent. Its pixels are moved instead of copied, unless they will be

@@ -58,10 +58,10 @@ class StructureViewer {
         if (format.wikiTitle) {
             info.push([ "On Wikipedia", new ResultLink(format.wikiTitle, wikipediaUrl(format.wikiTitle)) ]);
         }
-        const extension = (format.extensions[0] || getFileExtension(file.name)).toUpperCase();
-        if (extension) {
+        const archiveTitle = format.archiveTitle || (format.extensions[0] || getFileExtension(file.name)).toUpperCase();
+        if (archiveTitle) {
             info.push([ "On Just Solve the File Format Problem",
-                new ResultLink(extension, "http://fileformats.archiveteam.org/wiki/" + encodeURIComponent(extension)) ]);
+                new ResultLink(archiveTitle, "http://fileformats.archiveteam.org/wiki/" + encodeURIComponent(archiveTitle.replace(/ /g, "_"))) ]);
         }
         return info;
     }

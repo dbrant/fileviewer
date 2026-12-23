@@ -19,7 +19,7 @@
  MPEG-1 and MPEG-2 videos. These are either a program stream, which consists of packs that contain packets
  of video and sound, or only the video stream by itself. Everything in them starts with a start code: the
  bytes 0, 0, 1, and the type. The formats are specified in ISO 11172-1 and 13818-1 (program streams), and
- ISO 11172-2 and 13818-2 (video).
+ ISO 11172-2 and 13818-2 (video). Transport streams are in fileMpegTs.js.
  */
 
 const MPEG_START_CODE = [ 0, 0, 1 ];
@@ -31,7 +31,6 @@ const MPEG_CLOCK = 90000;
 const MPEG_CHUNK_SIZE = 1 << 16;
 const MPEG_TAIL_SIZE = 1 << 21;
 const MPEG_MAX_PACKETS_SHOWN = 2000;
-const MPEG_MAX_GROUPS_SHOWN = 1000;
 // How much to keep of each part of a video stream, and of the start of each sound stream
 const MPEG_MAX_UNIT_SIZE = 1024;
 const MPEG_AUDIO_PROBE_SIZE = 1 << 14;
@@ -58,10 +57,6 @@ const MPEG_LEVELS = { 4: "High", 6: "High 1440", 8: "Main", 10: "Low" };
 const MPEG_SPECIAL_PROFILES = { 0x82: "4:2:2 profile, High level", 0x85: "4:2:2 profile, Main level", 0x8A: "Multi-view profile, High level", 0x8B: "Multi-view profile, High 1440 level", 0x8D: "Multi-view profile, Main level",
     0x8E: "Multi-view profile, Low level" };
 const MPEG_CHROMA_FORMATS = [ "Reserved", "4:2:0", "4:2:2", "4:4:4" ];
-const MPEG_VIDEO_FORMATS = [ "Component", "PAL", "NTSC", "SECAM", "MAC", "Unspecified" ];
-const MPEG_COLOR_PRIMARIES = { 1: "BT.709", 2: "Unspecified", 4: "BT.470 M", 5: "BT.470 B/G", 6: "SMPTE 170M", 7: "SMPTE 240M" };
-const MPEG_TRANSFERS = { 1: "BT.709", 2: "Unspecified", 4: "BT.470 M (gamma 2.2)", 5: "BT.470 B/G (gamma 2.8)", 6: "SMPTE 170M", 7: "SMPTE 240M", 8: "Linear" };
-const MPEG_MATRICES = { 1: "BT.709", 2: "Unspecified", 4: "FCC", 5: "BT.470 B/G", 6: "SMPTE 170M", 7: "SMPTE 240M" };
 const MPEG_PICTURE_TYPES = [ "?", "I", "P", "B", "D", "?", "?", "?" ];
 
 const MPEG_AC3_RATES = [ 48000, 44100, 32000 ];
@@ -76,11 +71,6 @@ const MPEG_AAC_RATES = [ 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050,
 function parseMpeg(reader) {
     const results = new ResultNode("MPEG structure");
     try {
-        // Transport streams have packets of 188 bytes, sometimes with 4 more in front of each.
-        if ([ [ 0, 188 ], [ 4, 192 ] ].some(([ first, size ]) => [ 0, 1, 2, 3 ].every((i) => reader.matches(first + i * size, [ 0x47 ])))) {
-            reader.addWarning("This is an MPEG transport stream, which isn't supported yet.");
-            return results;
-        }
         const start = mpegFindStart(reader);
         if (start < 0) {
             reader.addWarning("No MPEG video was found.");
@@ -530,6 +520,8 @@ class MpegProgramParser {
             const type = this.streamTypes.get(code);
             if (kind === "Video" && (type === undefined || type === 1 || type === 2)) {
                 stream.video = new MpegVideoParser();
+            } else if (kind === "Video" && (type === 0x1B || type === 0x24)) {
+                stream.video = new NalVideoParser(type === 0x24);
             }
             this.streams.set(key, stream);
         }
@@ -604,7 +596,7 @@ class MpegProgramParser {
         if (stream.video) {
             node.value = stream.video.getSummary();
         } else if (stream.kind === "Audio") {
-            node.value = this.describeAudio(node, stream);
+            node.value = mpegDescribeAudio(node, stream);
         }
         if (!node.value && type !== undefined) {
             node.value = MPEG_STREAM_TYPES[type] || "";
@@ -622,55 +614,50 @@ class MpegProgramParser {
             stream.video.describe(node, isPartial);
         }
     }
+}
 
-    // Describes the format of a sound stream, and returns a summary.
-    describeAudio(node, { probe, codec, start }) {
-        const bytes = new Uint8Array(probe.reduce((sum, part) => sum + part.length, 0));
-        let position = 0;
-        probe.forEach((part) => {
-            bytes.set(part, position);
-            position += part.length;
-        });
-        const channelText = (count) => count + (count === 1 ? " channel" : " channels");
-        const add = (name, items) => {
-            node.add("Format", name);
-            items.filter(([ , value ]) => value !== undefined).forEach(([ label, value ]) => node.add(label, value));
-        };
-        if (codec === "PCM") {
-            if (!start || start.length < 6) {
-                return codec;
-            }
-            const bits = [ 16, 20, 24, 0 ][start[5] >> 6], rate = [ 48000, 96000, 44100, 32000 ][(start[5] >> 4) & 3], channels = (start[5] & 7) + 1;
-            add("PCM", [ [ "Sample rate", rate + " Hz" ], [ "Bits per sample", bits || "Unknown" ], [ "Channels", channels ] ]);
-            return "PCM, " + rate + " Hz, " + (bits ? bits + " bits, " : "") + channelText(channels);
-        }
-        const header = codec === "AC-3" ? mpegFindFrame(bytes, mpegReadAc3) : codec === "DTS" ? mpegFindFrame(bytes, mpegReadDts) : null;
-        if (header) {
-            add(header.name, [ [ "Sample rate", header.rate + " Hz" ], [ "Channels", header.channelText ], [ "Bit rate", header.bitRate ? formatNumber(header.bitRate, 1) + " kbps" : undefined ], [ "Purpose", header.service ],
-                [ "Dialogue level", header.dialogue ? "-" + header.dialogue + " dB" : undefined ] ]);
-            return header.name + ", " + header.rate + " Hz, " + header.channelText;
-        }
-        if (codec) {
+// Describes the format of a sound stream, and returns a summary.
+function mpegDescribeAudio(node, { probe, codec, start }) {
+    const bytes = videoJoin(probe);
+    const channelText = (count) => count + (count === 1 ? " channel" : " channels");
+    const add = (name, items) => {
+        node.add("Format", name);
+        items.filter(([ , value ]) => value !== undefined).forEach(([ label, value ]) => node.add(label, value));
+    };
+    if (codec === "PCM") {
+        if (!start || start.length < 6) {
             return codec;
         }
-        const reader = new DataReader(bytes);
-        const mpeg = mpegFindFrame(bytes, (b, i) => {
-            const frame = b[i] === 0xFF ? mp3ReadFrameHeader(reader, i) : null;
-            return frame && frame.bitRate > 0 ? Object.assign(frame, { key: [ frame.version, frame.layer, frame.sampleRate ].join() }) : null;
-        });
-        if (mpeg) {
-            const name = "MPEG-" + MP3_VERSION_NAMES[mpeg.version] + " layer " + "I".repeat(mpeg.layer), mode = MP3_CHANNEL_MODES[mpeg.channelMode];
-            add(name, [ [ "Sample rate", mpeg.sampleRate + " Hz" ], [ "Channels", mode ], [ "Bit rate", mpeg.bitRate / 1000 + " kbps" ], [ "Checksums", mpeg.hasCrc ? "Yes" : "No" ],
-                [ "Copyrighted", mpeg.isCopyrighted ? "Yes" : "No" ], [ "Original", mpeg.isOriginal ? "Yes" : "No" ] ]);
-            return name + ", " + mpeg.sampleRate + " Hz, " + mode.toLowerCase();
-        }
-        const aac = mpegFindFrame(bytes, mpegReadAdts);
-        if (aac) {
-            add("AAC", [ [ "Sample rate", aac.rate + " Hz" ], [ "Channels", aac.channels || "Unknown" ] ]);
-            return "AAC, " + aac.rate + " Hz" + (aac.channels ? ", " + channelText(aac.channels) : "");
-        }
-        return "";
+        const bits = [ 16, 20, 24, 0 ][start[5] >> 6], rate = [ 48000, 96000, 44100, 32000 ][(start[5] >> 4) & 3], channels = (start[5] & 7) + 1;
+        add("PCM", [ [ "Sample rate", rate + " Hz" ], [ "Bits per sample", bits || "Unknown" ], [ "Channels", channels ] ]);
+        return "PCM, " + rate + " Hz, " + (bits ? bits + " bits, " : "") + channelText(channels);
     }
+    const header = codec === "AC-3" ? mpegFindFrame(bytes, mpegReadAc3) : codec === "DTS" ? mpegFindFrame(bytes, mpegReadDts) : null;
+    if (header) {
+        add(header.name, [ [ "Sample rate", header.rate + " Hz" ], [ "Channels", header.channelText ], [ "Bit rate", header.bitRate ? formatNumber(header.bitRate, 1) + " kbps" : undefined ], [ "Purpose", header.service ],
+            [ "Dialogue level", header.dialogue ? "-" + header.dialogue + " dB" : undefined ] ]);
+        return header.name + ", " + header.rate + " Hz, " + header.channelText;
+    }
+    if (codec) {
+        return codec;
+    }
+    const reader = new DataReader(bytes);
+    const mpeg = mpegFindFrame(bytes, (b, i) => {
+        const frame = b[i] === 0xFF ? mp3ReadFrameHeader(reader, i) : null;
+        return frame && frame.bitRate > 0 ? Object.assign(frame, { key: [ frame.version, frame.layer, frame.sampleRate ].join() }) : null;
+    });
+    if (mpeg) {
+        const name = "MPEG-" + MP3_VERSION_NAMES[mpeg.version] + " layer " + "I".repeat(mpeg.layer), mode = MP3_CHANNEL_MODES[mpeg.channelMode];
+        add(name, [ [ "Sample rate", mpeg.sampleRate + " Hz" ], [ "Channels", mode ], [ "Bit rate", mpeg.bitRate / 1000 + " kbps" ], [ "Checksums", mpeg.hasCrc ? "Yes" : "No" ],
+            [ "Copyrighted", mpeg.isCopyrighted ? "Yes" : "No" ], [ "Original", mpeg.isOriginal ? "Yes" : "No" ] ]);
+        return name + ", " + mpeg.sampleRate + " Hz, " + mode.toLowerCase();
+    }
+    const aac = mpegFindFrame(bytes, mpegReadAdts);
+    if (aac) {
+        add("AAC", [ [ "Sample rate", aac.rate + " Hz" ], [ "Channels", aac.channels || "Unknown" ] ]);
+        return "AAC, " + aac.rate + " Hz" + (aac.channels ? ", " + channelText(aac.channels) : "");
+    }
+    return "";
 }
 
 // Finds the first frame of sound that is followed by a similar one, unless the data ends before that.
@@ -744,88 +731,36 @@ function mpegReadSequence(b) {
  Reads a video stream, which can be given in parts of any size. Only the headers are of interest, and not
  the slices that contain the actual pictures.
  */
-class MpegVideoParser {
+class MpegVideoParser extends VideoUnitParser {
 
     constructor() {
-        // The last bytes of the previous part, which could be the start of a start code
-        this.carry = new Uint8Array(0);
-        this.carryOffset = 0;
-        // The start code that is being read, and what came after it so far
-        this.unit = null;
-        this.codes = new Set();
+        super();
         this.sequence = null;
         this.sequenceCount = 0;
         this.isMpeg2 = false;
         this.extension = null;
         this.display = null;
         this.sizes = new Set();
-        this.groups = [];
         this.pendingGroup = null;
         this.hasGroupHeaders = false;
         this.picture = null;
-        this.pictureCounts = {};
         this.fieldCount = 0;
         this.structures = { progressive: 0, interlaced: 0, fields: 0, repeated: 0 };
-        this.userData = new Map();
-        this.captions = "";
         this.errorCount = 0;
         this.hasEnd = false;
     }
 
-    feed(data, offset) {
-        const carrySize = this.carry.length, bytes = new Uint8Array(carrySize + data.length);
-        bytes.set(this.carry);
-        bytes.set(data, carrySize);
-        const getOffset = (i) => i < carrySize ? this.carryOffset + i : offset + i - carrySize;
-        let i = 0, unitStart = 0;
-        const last = bytes.length - 3;
-        while (i < last) {
-            if (bytes[i + 2] > 1) {
-                i += 3;
-            } else if (bytes[i + 2] === 1 && bytes[i + 1] === 0 && bytes[i] === 0) {
-                this.addToUnit(bytes, unitStart, i);
-                this.finishUnit();
-                this.codes.add(bytes[i + 3]);
-                this.unit = { code: bytes[i + 3], offset: getOffset(i), parts: [], size: 0 };
-                i += 4;
-                unitStart = i;
-            } else {
-                i++;
-            }
-        }
-        const rest = Math.max(unitStart, last, 0);
-        this.addToUnit(bytes, unitStart, rest);
-        this.carryOffset = getOffset(rest);
-        this.carry = bytes.slice(rest);
-    }
-
-    addToUnit(bytes, start, end) {
-        const { unit } = this;
-        if (unit && end > start && unit.size < MPEG_MAX_UNIT_SIZE && (unit.code === MPEG_PICTURE || unit.code >= MPEG_USER_DATA)) {
-            unit.parts.push(bytes.slice(start, Math.min(end, start + MPEG_MAX_UNIT_SIZE - unit.size)));
-            unit.size += unit.parts[unit.parts.length - 1].length;
-        }
+    getUnitLimit(code) {
+        return code === MPEG_PICTURE || code >= MPEG_USER_DATA ? MPEG_MAX_UNIT_SIZE : 0;
     }
 
     finish() {
-        this.addToUnit(this.carry, 0, this.carry.length);
-        this.finishUnit();
+        super.finish();
         this.finishPicture();
     }
 
-    finishUnit() {
-        const { unit } = this;
-        this.unit = null;
-        if (!unit || unit.code > 0 && unit.code < MPEG_USER_DATA) {
-            return;
-        }
-        const b = new Uint8Array(unit.size);
-        let position = 0;
-        unit.parts.forEach((part) => {
-            b.set(part, position);
-            position += part.length;
-        });
-        switch (unit.code) {
+    readUnit(code, b, offset) {
+        switch (code) {
             case MPEG_SEQUENCE: {
                 this.finishPicture();
                 const sequence = mpegReadSequence(b);
@@ -833,7 +768,7 @@ class MpegVideoParser {
                     this.sequenceCount++;
                     this.sequence = this.sequence || sequence;
                     this.sizes.add(sequence.width + " × " + sequence.height);
-                    this.pendingGroup = this.pendingGroup || { offset: unit.offset };
+                    this.pendingGroup = this.pendingGroup || { offset };
                 }
                 break;
             }
@@ -846,14 +781,14 @@ class MpegVideoParser {
                     const pad = (value) => String(value).padStart(2, "0"), minutes = (b[0] & 3) << 4 | b[1] >> 4, seconds = (b[1] & 7) << 3 | b[2] >> 5;
                     const frame = (b[2] & 0x1F) << 1 | b[3] >> 7;
                     this.hasGroupHeaders = true;
-                    this.pendingGroup = { offset: this.pendingGroup ? this.pendingGroup.offset : unit.offset, isClosed: (b[3] & 0x40) !== 0, isBroken: (b[3] & 0x20) !== 0,
+                    this.pendingGroup = { offset: this.pendingGroup ? this.pendingGroup.offset : offset, isClosed: (b[3] & 0x40) !== 0, isBroken: (b[3] & 0x20) !== 0,
                         time: pad(b[0] >> 2 & 0x1F) + ":" + pad(minutes) + ":" + pad(seconds) + (b[0] & 0x80 ? ";" : ":") + pad(frame) };
                 }
                 break;
             case MPEG_PICTURE:
                 if (b.length >= 2) {
                     this.finishPicture();
-                    this.picture = { type: (b[1] >> 3) & 7, offset: unit.offset, structure: 3 };
+                    this.picture = { type: (b[1] >> 3) & 7, offset, structure: 3 };
                 }
                 break;
             case MPEG_USER_DATA:
@@ -893,15 +828,7 @@ class MpegVideoParser {
         } else if (matches("CC\x01\xF8")) {
             this.captions = "DVD";
         } else if (b.length > 0) {
-            let end = b.length;
-            while (end > 0 && b[end - 1] === 0) {
-                end--;
-            }
-            const data = b.subarray(0, end), isText = end > 3 && data.every((value) => value >= 32 && value < 127 || value === 10 || value === 13 || value === 9);
-            const text = isText ? decodeString(data).trim() : formatHexBytes(data, 16);
-            if (text && (this.userData.has(text) || this.userData.size < 20)) {
-                this.userData.set(text, (this.userData.get(text) || 0) + 1);
-            }
+            this.addUserText(b);
         }
     }
 
@@ -926,14 +853,8 @@ class MpegVideoParser {
             return;
         }
         structures[isField ? "fields" : picture.isProgressive ? "progressive" : "interlaced"]++;
-        this.pictureCounts[type] = (this.pictureCounts[type] || 0) + 1;
-        let group = this.groups[this.groups.length - 1];
-        if (!group || this.pendingGroup || type === "I" && !this.hasGroupHeaders) {
-            group = Object.assign({ offset: picture.offset, types: "" }, this.pendingGroup);
-            this.pendingGroup = null;
-            this.groups.push(group);
-        }
-        group.types += type;
+        this.addPicture(type, picture.offset, this.pendingGroup || type === "I" && !this.hasGroupHeaders, this.pendingGroup);
+        this.pendingGroup = null;
     }
 
     // Streams of newer formats use the same start codes, but with other types.
@@ -1032,38 +953,19 @@ class MpegVideoParser {
         }
         if (display) {
             const child = node.add("Display");
-            child.add("Video format", describeEnum(display.format, MPEG_VIDEO_FORMATS));
+            child.add("Video format", describeEnum(display.format, VIDEO_FORMATS));
             if (display.colors) {
-                child.add("Color primaries", describeEnum(display.colors[0], MPEG_COLOR_PRIMARIES));
-                child.add("Transfer characteristics", describeEnum(display.colors[1], MPEG_TRANSFERS));
-                child.add("Color matrix", describeEnum(display.colors[2], MPEG_MATRICES));
+                child.add("Color primaries", describeEnum(display.colors[0], VIDEO_PRIMARIES));
+                child.add("Transfer characteristics", describeEnum(display.colors[1], VIDEO_TRANSFERS));
+                child.add("Color matrix", describeEnum(display.colors[2], Object.assign({}, VIDEO_MATRICES, { 0: "Unknown" })));
             }
             child.add("Size", display.width + " × " + display.height);
         }
-        this.userData.forEach((count, text) => node.add("User data", text + (count > 1 ? " (" + count + " times)" : "")));
-        if (this.captions) {
-            node.add("Closed captions", "Yes (" + this.captions + ")");
-        }
+        this.describeUserData(node);
         if (this.errorCount > 0) {
             node.add("Marked errors", this.errorCount);
         }
 
-        const pictureCount = Object.values(this.pictureCounts).reduce((sum, count) => sum + count, 0);
-        const pictures = node.add("Pictures", atLeast + pictureCount);
-        [ [ "I", "Complete (I)" ], [ "P", "Predicted (P)" ], [ "B", "Predicted in both directions (B)" ], [ "D", "Thumbnails (D)" ], [ "?", "Unknown type" ] ].filter(([ type ]) => this.pictureCounts[type]).forEach(([ type, name ]) => pictures.add(name, this.pictureCounts[type]));
-        if (this.isMpeg2 && pictureCount > 0) {
-            [ [ "progressive", "Progressive" ], [ "interlaced", "Interlaced" ], [ "fields", "Stored as separate fields" ], [ "repeated", "With repeated fields" ] ].filter(([ key ]) => structures[key] > 0).forEach(([ key, name ]) => pictures.add(name, structures[key]));
-        }
-        const groups = node.add("Groups of pictures", atLeast + this.groups.length);
-        addLimited(groups, this.groups.length, (i) => {
-            const { offset, types, time, isClosed, isBroken } = this.groups[i];
-            const child = groups.add("Group " + (i + 1), types.length + (types.length === 1 ? " picture" : " pictures") + (time ? ", time code " + time : ""));
-            child.add("Position", "at offset " + offset);
-            child.add("Pictures, as stored", types.length > 100 ? types.substring(0, 100) + "…" : types);
-            if (time) {
-                child.add("Closed", isClosed ? "Yes" : "No");
-                child.add("Broken link", isBroken ? "Yes" : "No");
-            }
-        }, MPEG_MAX_GROUPS_SHOWN);
+        this.describePictures(node, atLeast, this.isMpeg2 ? [ [ "Progressive", structures.progressive ], [ "Interlaced", structures.interlaced ], [ "Stored as separate fields", structures.fields ], [ "With repeated fields", structures.repeated ] ] : []);
     }
 }
