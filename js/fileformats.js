@@ -590,6 +590,30 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "CDR",
+        description: "CorelDRAW drawing.",
+        extensions: [ "cdr", "cdt", "cdx", "pat", "cpx", "cmx" ],
+        wikiTitle: "CorelDRAW",
+        scripts: [ "codecs/compression.js", "formats/cdrRenderer.js", "formats/fileCdr.js", "formats/fileCmx.js" ],
+        detect: function(reader) {
+            if (reader.matches(0, "CDRCOMP1") || reader.matches(0, "CDRCOMP2")) {
+                return reader.length() > 16;
+            }
+            if (reader.matches(0, "RIFF") && reader.length() >= 16) {
+                const type = reader.getAsciiStringAt(8, 4);
+                if (type === "CMX1") {
+                    return { name: "CMX", description: "Corel Presentation Exchange (CMX) drawing.", extensions: [ "cmx" ], wikiTitle: "Corel Presentation Exchange" };
+                }
+                return /^cdr[0-9A-Z ]$/i.test(type) || /^CD(ST|T[0-9A-Z])$/.test(type);
+            }
+            // CorelDRAW 1 and 2: "WL", the version, then offsets within the file
+            return reader.matches(0, "WL") && reader.byteAt(2) >= 0x61 && reader.byteAt(3) === 0 && reader.length() > 0x40
+                && reader.uintLeAt(4) < reader.length() && reader.uintLeAt(8) < reader.length();
+        },
+        parse: function(reader) { return parseCdr(reader); }
+    }),
+
+    new FileFormat({
         name: "RIFF",
         description: "General RIFF container format.",
         extensions: [ "riff" ],
@@ -616,9 +640,6 @@ var FileFormatList = [
                     return { name: "WebP", description: "WebP image format.", extensions: [ "webp" ], wikiTitle: "WebP", native: "image", mimeType: "image/webp" };
                 case "NUND":
                     return { name: "CPR", description: "Cubase project file.", extensions: [ "cpr" ], wikiTitle: "Steinberg Cubase" };
-            }
-            if (/^cdr/i.test(riffType)) {
-                return { name: "CDR", description: "CorelDRAW image.", extensions: [ "cdr" ], wikiTitle: "CorelDRAW" };
             }
             return true;
         },

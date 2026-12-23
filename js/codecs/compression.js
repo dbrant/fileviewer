@@ -252,6 +252,155 @@ function unpackBits(input, position, end, output, outputStart, size) {
     return written;
 }
 
+/*
+ Decompresses the "-lh5-" method of LHA archives (LZSS with static Huffman codes, and a window of
+ 8 KB), which other programs use as well. With dictionaryBits of 15 or 16, it does the same for the
+ methods "-lh6-" and "-lh7-". Returns { data, complete }, where data has the given size, and
+ missing data is left as zeros.
+ */
+function unpackLh5(input, size, dictionaryBits) {
+    const output = new Uint8Array(size);
+    const positionCodes = (dictionaryBits || 13) + 1;
+    const positionBits = positionCodes > 14 ? 5 : 4;
+    let inPos = 0, bitBuffer = 0, bitCount = 0, outPos = 0;
+
+    function readBits(count) {
+        while (bitCount < count) {
+            bitBuffer = ((bitBuffer << 8) | (inPos < input.length ? input[inPos] : 0)) >>> 0;
+            if (inPos++ > input.length + 4) {
+                throw new Error("Unexpected end of LHA data.");
+            }
+            bitCount += 8;
+        }
+        bitCount -= count;
+        const value = (bitBuffer >>> bitCount) & ((1 << count) - 1);
+        bitBuffer &= (1 << bitCount) - 1;
+        return value;
+    }
+
+    // Returns a table indexed by the next maxLength bits, with (symbol << 5) | length, or the only
+    // symbol if there is just one.
+    function buildTable(lengths, single) {
+        if (single !== undefined) {
+            return { single };
+        }
+        const maxLength = Math.max(1, ...lengths);
+        const table = new Uint32Array(1 << maxLength);
+        let code = 0;
+        for (let length = 1; length <= maxLength; length++) {
+            for (let symbol = 0; symbol < lengths.length; symbol++) {
+                if (lengths[symbol] === length) {
+                    const shift = maxLength - length, start = code << shift;
+                    if (start + (1 << shift) > table.length) {
+                        throw new Error("Invalid Huffman table in LHA data.");
+                    }
+                    table.fill((symbol << 5) | length, start, start + (1 << shift));
+                    code++;
+                }
+            }
+            code <<= 1;
+        }
+        return { table, maxLength };
+    }
+
+    function decode({ single, table, maxLength }) {
+        if (single !== undefined) {
+            return single;
+        }
+        while (bitCount < maxLength) {
+            bitBuffer = ((bitBuffer << 8) | (inPos < input.length ? input[inPos] : 0)) >>> 0;
+            inPos++;
+            bitCount += 8;
+        }
+        const entry = table[(bitBuffer >>> (bitCount - maxLength)) & ((1 << maxLength) - 1)];
+        if (!entry) {
+            throw new Error("Invalid code in LHA data.");
+        }
+        bitCount -= entry & 31;
+        bitBuffer &= (1 << bitCount) - 1;
+        return entry >>> 5;
+    }
+
+    // The lengths of the codes of the other tables, and of the positions
+    function readLengths(count, countBits, special) {
+        const n = readBits(countBits);
+        if (n === 0) {
+            return buildTable(null, readBits(countBits));
+        }
+        const lengths = new Uint8Array(count);
+        for (let i = 0; i < n && i < count;) {
+            let length = readBits(3);
+            if (length === 7) {
+                while (readBits(1)) {
+                    length++;
+                }
+            }
+            lengths[i++] = length;
+            if (i === special) {
+                i += readBits(2);
+            }
+        }
+        return buildTable(lengths);
+    }
+
+    function readCharacterLengths(lengthTable) {
+        const n = readBits(9);
+        if (n === 0) {
+            return buildTable(null, readBits(9));
+        }
+        const lengths = new Uint8Array(510);
+        for (let i = 0; i < n && i < 510;) {
+            const code = decode(lengthTable);
+            if (code === 0) {
+                i++;
+            } else if (code === 1) {
+                i += readBits(4) + 3;
+            } else if (code === 2) {
+                i += readBits(9) + 20;
+            } else {
+                lengths[i++] = code - 2;
+            }
+        }
+        return buildTable(lengths);
+    }
+
+    let complete = false;
+    try {
+        while (outPos < size) {
+            let blockSize = readBits(16);
+            const lengthTable = readLengths(19, 5, 3);
+            const characters = readCharacterLengths(lengthTable);
+            const positions = readLengths(positionCodes, positionBits, -1);
+            for (; blockSize > 0 && outPos < size; blockSize--) {
+                const code = decode(characters);
+                if (code < 256) {
+                    output[outPos++] = code;
+                    continue;
+                }
+                let distance = decode(positions);
+                if (distance > 1) {
+                    distance = (1 << (distance - 1)) + readBits(distance - 1);
+                }
+                let from = outPos - distance - 1;
+                const end = Math.min(size, outPos + code - 253);
+                if (from < 0) {
+                    // Before the start, the window is filled with zeros.
+                    const zeros = Math.min(-from, end - outPos);
+                    outPos += zeros;
+                    from += zeros;
+                }
+                while (outPos < end) {
+                    output[outPos++] = output[from++];
+                }
+            }
+        }
+        complete = true;
+    } catch (e) {
+        console.log("Incomplete LHA data: " + e);
+    }
+    return { data: output, complete };
+}
+
 const crc32 = (function() {
     let table = null;
     return function(bytes) {
