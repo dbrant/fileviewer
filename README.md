@@ -27,7 +27,7 @@ Then open http://127.0.0.1:8000/ in a browser. The option `--bind` makes the sit
 
 ## Current support
 
-The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, PDF, RAR, TAR, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
+The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, MPEG-1 and MPEG-2 videos (which most browsers can't play), PDF, RAR, TAR, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
 
 Images are decoded by the browser if it supports the format, and by our own code otherwise. These features aren't supported yet:
 
@@ -40,6 +40,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - DXF: solids, regions, and surfaces (their shapes are in the format of the ACIS modeler), objects of AutoCAD extensions, point clouds, shapes from SHX files, and text within types of lines. Attached PDF files aren't shown, and other attached files (images, other drawings, and OLE objects) only as an empty frame or by name. Text in AutoCAD's own SHX fonts uses similar fonts of the browser, so its width can be different. Parts that can't be shown are listed in a warning.
 - DICOM: images that are compressed as MPEG video.
 - Audio and video: only what the browser itself can play. A note says so if it can't show the picture of a video, or can't play the sound of an MKV file. Subtitles in MKV files aren't shown during playback.
+- MPEG: transport streams (TS and M2TS files). In videos larger than 64 MB, only the first part is examined in detail.
 - GIF, PNG, WebP, and AVIF: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.
 - HEIF: only the main image is shown, if the browser supports the format at all.
 - IFF: animations (ANIM) show only the frames that are complete images. Sounds (8SVX) aren't played, and AIFF sounds only if the browser supports them.

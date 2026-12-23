@@ -676,6 +676,39 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "MPEG",
+        description: "MPEG-1 or MPEG-2 video.",
+        extensions: [ "mpg", "mpeg", "mpe", "vob", "m1v", "m2v", "m2p", "mpv" ],
+        useExtension: true,
+        wikiTitle: "MPEG program stream",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileMpeg.js"),
+        native: "video",
+        mimeType: "video/mpeg",
+        detect: function(reader) {
+            // There can be any number of zeros in front of a start code (0, 0, 1, and the type).
+            var length = reader.length(), position = 0;
+            while (position < Math.min(length, 4096) && reader.byteAt(position) === 0) {
+                position++;
+            }
+            if (position < 2 || position + 12 > length || reader.byteAt(position) !== 1) {
+                return false;
+            }
+            var type = reader.byteAt(position + 1), next = reader.byteAt(position + 2);
+            if (type === 0xBA) {
+                return (next & 0xF1) === 0x21 || (next & 0xC4) === 0x44;
+            }
+            if (type === 0xB3) {
+                // Check the size, aspect ratio, frame rate, and a bit that is always set.
+                var size = reader.uintBeAt(position + 2), code = size & 0xFF;
+                return size >>> 20 > 0 && (size >>> 8 & 0xFFF) > 0 && code >> 4 > 0 && (code & 15) > 0 && (reader.byteAt(position + 8) & 0x20) !== 0;
+            }
+            // Packets of audio or video can also come without a pack around them.
+            return type >= 0xBB && reader.matches(position + 4 + reader.ushortBeAt(position + 2), [ 0, 0, 1 ]);
+        },
+        parse: function(reader) { return parseMpeg(reader); }
+    }),
+
+    new FileFormat({
         name: "RAF",
         description: "Fujifilm raw image.",
         extensions: [ "raf" ],
