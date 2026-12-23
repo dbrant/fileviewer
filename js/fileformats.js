@@ -549,6 +549,18 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "QOI",
+        description: "Quite OK Image format.",
+        extensions: [ "qoi" ],
+        wikiTitle: "QOI (image format)",
+        scripts: [ "formats/fileQoi.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "qoif") && reader.length() >= 14;
+        },
+        parse: function(reader) { return parseQoi(reader); }
+    }),
+
+    new FileFormat({
         name: "SGI",
         description: "Silicon Graphics image.",
         extensions: [ "sgi", "rgb", "rgba", "bw" ],
