@@ -41,6 +41,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - DICOM: images that are compressed as MPEG video.
 - Audio and video: only what the browser itself can play. A note says so if it can't show the picture of a video, or can't play the sound of an MKV file. Subtitles in MKV files aren't shown during playback.
 - MPEG: transport streams (TS and M2TS files). In videos larger than 64 MB, only the first part is examined in detail.
+- EXE, DLL, and other programs for Windows, DOS, and OS/2: the content is the icons, pictures, and fonts inside, if there are any. The code isn't disassembled. Digital signatures are described, but not verified. The resources of OS/2 programs, and the contents of .NET resource files, aren't shown.
 - GIF, PNG, WebP, and AVIF: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.
 - HEIF: only the main image is shown, if the browser supports the format at all.
 - IFF: animations (ANIM) show only the frames that are complete images. Sounds (8SVX) aren't played, and AIFF sounds only if the browser supports them.

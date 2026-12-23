@@ -588,6 +588,16 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "EXE",
+        description: "Program or library for Windows, DOS, or OS/2.",
+        extensions: [ "exe", "dll", "ocx", "sys", "scr", "cpl", "drv", "fon", "efi", "mui", "ax", "acm", "vxd", "386", "vbx", "icl" ],
+        wikiTitle: "Portable Executable",
+        scripts: METADATA_SCRIPTS.concat("formats/fileIco.js", "formats/exeResources.js", "formats/exeNet.js", "formats/exeSignature.js", "formats/fileExe.js"),
+        detect: looksLikeExe,
+        parse: function(reader) { return parseExe(reader); }
+    }),
+
+    new FileFormat({
         name: "BMP",
         description: "Windows or OS/2 bitmap.",
         extensions: [ "bmp", "dib" ],
@@ -939,6 +949,20 @@ var UnknownFileFormat = new FileFormat({
     name: "Unknown",
     description: "Unknown file type"
 });
+
+// The first two letters could also be the start of a text.
+function looksLikeExe(reader) {
+    if (reader.length() < 28 || !(reader.matches(0, "MZ") || reader.matches(0, "ZM"))) {
+        return false;
+    }
+    const next = reader.length() >= 64 ? reader.uintLeAt(0x3C) : 0;
+    if ([ "PE\0\0", "NE", "LE", "LX" ].some((signature) => next > 0 && reader.matches(next, signature))) {
+        return true;
+    }
+    // For DOS, check that the sizes in the header make sense.
+    const lastPage = reader.ushortLeAt(2), pages = reader.ushortLeAt(4), headerSize = reader.ushortLeAt(8) * 16;
+    return lastPage <= 512 && pages > 0 && headerSize >= 28 && headerSize <= pages * 512 && headerSize <= reader.length();
+}
 
 // Checks for the header of a file in a TAR archive. Only newer variants have a signature, but all of
 // them have a checksum, for which the checksum itself is counted as spaces.

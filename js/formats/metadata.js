@@ -150,9 +150,8 @@ class PreviewFinder {
     }
 }
 
-// Adds a picture that was decoded into pixels. It's encoded as a BMP for display, since that's
-// the only format that can be written without waiting.
-function addDecodedImage(node, name, imageData) {
+// Encodes pixels as a BMP file, since that's the only format that can be written without waiting.
+function encodeBmp(imageData) {
     const { width, height, data } = imageData;
     const headerSize = 14 + 108;
     const view = new DataView(new ArrayBuffer(headerSize + width * height * 4));
@@ -169,7 +168,12 @@ function addDecodedImage(node, name, imageData) {
     [ 0xFF, 0xFF00, 0xFF0000, 0xFF000000 ].forEach((mask, i) => view.setUint32(54 + i * 4, mask, true));
     view.setUint32(70, 0x73524742, true);
     new Uint8Array(view.buffer, headerSize).set(data);
-    return node.add(name, new ResultImage(new Blob([ view.buffer ], { type: "image/bmp" })));
+    return new Blob([ view.buffer ], { type: "image/bmp" });
+}
+
+// Adds a picture that was decoded into pixels.
+function addDecodedImage(node, name, imageData) {
+    return node.add(name, new ResultImage(encodeBmp(imageData)));
 }
 
 
