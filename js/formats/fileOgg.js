@@ -128,7 +128,7 @@ function oggDescribeStream(node, stream, reader) {
     const granule = stream.lastGranule;
     const addComments = (index, offset) => {
         if (stream.packets[index]) {
-            addVorbisComments(node, stream.packets[index].subarray(offset), reader);
+            addVorbisComments(node.add("Comments"), stream.packets[index].subarray(offset), reader);
         }
     };
     const addDuration = (seconds) => seconds > 0 && node.add("Duration", formatDuration(seconds));
@@ -193,13 +193,10 @@ function oggDescribeStream(node, stream, reader) {
         addComments(1, 0);
     } else if (packet.matches(0, "\x7FFLAC")) {
         // This starts with the same header as a FLAC file.
-        const value = packet.uintBeAt(17 + 10), rate = value >>> 12;
         node.value = "FLAC audio";
-        node.add("Sample rate", rate + " Hz");
-        node.add("Channels", ((value >>> 9) & 7) + 1);
-        node.add("Bits per sample", ((value >>> 4) & 0x1F) + 1);
+        const { rate, samples } = flacAddStreamInfo(node, packet, 17);
         // The number of samples can be zero if it wasn't known in advance.
-        addDuration(((value & 0xF) * 0x100000000 + packet.uintBeAt(17 + 14) || granule) / rate);
+        addDuration((samples || granule) / rate);
         addComments(1, 4);
     } else if (packet.matches(0, "fishead\0")) {
         node.value = "Skeleton (information about other streams)";
@@ -215,9 +212,8 @@ function oggDescribeStream(node, stream, reader) {
 }
 
 // Describes the comments that are used by several audio formats. Their length is in front of each.
-function addVorbisComments(node, bytes, reader) {
+function addVorbisComments(parent, bytes, reader) {
     const comments = new DataReader(bytes);
-    const parent = node.add("Comments");
     let position = 0;
     const readString = () => {
         const length = comments.uintLeAt(position);
@@ -246,17 +242,4 @@ function addVorbisComments(node, bytes, reader) {
             parent.add(name, /^(ARTIST|ALBUM|ALBUMARTIST)$/i.test(name) ? wikiLinkifyString(value) : value);
         }
     });
-}
-
-// Describes a picture in the format of FLAC files. Returns it as a Blob.
-function addFlacPicture(node, reader, position) {
-    const typeLength = reader.uintBeAt(position + 4);
-    const descriptionStart = position + 8 + typeLength, descriptionLength = reader.uintBeAt(descriptionStart);
-    const start = descriptionStart + 4 + descriptionLength;
-    node.add("Type", describeEnum(reader.uintBeAt(position), ID3_PICTURE_TYPES));
-    node.add("Format", reader.getStringAt(position + 8, typeLength));
-    if (descriptionLength > 0) {
-        node.add("Description", reader.getStringAt(descriptionStart + 4, descriptionLength, "utf-8"));
-    }
-    return addEmbeddedImage(node, "Image", reader, start + 20, reader.uintBeAt(start + 16));
 }

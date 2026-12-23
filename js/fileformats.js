@@ -272,7 +272,7 @@ var FileFormatList = [
         description: "Matroska or WebM audio/video.",
         extensions: [ "mkv", "mka", "mks", "mk3d", "webm" ],
         wikiTitle: "Matroska",
-        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileOgg.js", "formats/fileMov.js", "formats/fileRiff.js", "formats/matroskaTags.js", "formats/fileMkv.js"),
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileFlac.js", "formats/fileOgg.js", "formats/fileMov.js", "formats/fileRiff.js", "formats/matroskaTags.js", "formats/fileMkv.js"),
         native: "video",
         mimeType: "video/x-matroska",
         detect: function(reader) {
@@ -706,6 +706,26 @@ var FileFormatList = [
         parse: function(reader) { return parseXpm(reader); }
     }),
 
+    // This comes before MP3, because it can start with the same kind of tag.
+    new FileFormat({
+        name: "FLAC",
+        description: "Free Lossless Audio Codec.",
+        extensions: [ "flac", "fla" ],
+        wikiTitle: "FLAC",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileOgg.js", "formats/fileFlac.js"),
+        native: "audio",
+        mimeType: "audio/flac",
+        detect: function(reader) {
+            if (reader.matches(0, "ID3") && reader.length() > 14) {
+                // The size of the tag has 7 bits per byte.
+                const size = reader.bytesAt(6, 4).reduce((sum, b) => sum * 128 + (b & 0x7F), 0);
+                return reader.matches(10 + size, "fLaC") || (reader.byteAt(5) & 0x10) !== 0 && reader.matches(20 + size, "fLaC");
+            }
+            return reader.matches(0, "fLaC");
+        },
+        parse: function(reader) { return parseFlac(reader); }
+    }),
+
     new FileFormat({
         name: "MP3",
         description: "MPEG-1 or MPEG-2 Audio Layer III.",
@@ -751,7 +771,7 @@ var FileFormatList = [
         description: "Ogg container format.",
         extensions: [ "ogg", "oga", "ogv", "opus" ],
         wikiTitle: "Ogg",
-        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileOgg.js"),
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileFlac.js", "formats/fileOgg.js"),
         native: "audio",
         mimeType: "audio/ogg",
         detect: function(reader) {
