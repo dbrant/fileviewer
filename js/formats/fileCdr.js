@@ -62,9 +62,9 @@ function parseCdr(reader) {
     return results;
 }
 
-// Whether anything that is drawn has a Pantone color, which is shown in gray (see cdrPantoneToRgb).
+// Whether anything that is drawn has a Pantone color that is shown in gray (see cdrPantoneToRgb).
 function cdrUsesPantone(drawing) {
-    const isPantone = (color) => color && color.model === 0;
+    const isPantone = (color) => color && color.model === 0 && !(color.palette === 3 && CDR5_PANTONE_COLORS[color.value & 0xFFFF]);
     const fillUses = (fill) => fill && (fill.type === 1 && isPantone(fill.color)
         || fill.type === 2 && fill.gradient && fill.gradient.stops.some((stop) => isPantone(stop.color))
         || fill.type === 7 && (isPantone(fill.color) || isPantone(fill.color2)));
@@ -78,7 +78,7 @@ function cdrUsesPantone(drawing) {
         const spans = text ? (text.runs || (text.lines || []).flatMap((line) => line.spans)) : [];
         return fillUses(item.fill) || outlineUses(item.outline) || spans.some((span) => styleUses(span.style));
     };
-    return drawing.pages.some((page) => page.items.some(itemUses));
+    return drawing.pages.some((page) => page.items.some(itemUses)) || Array.from(drawing.vectorPatterns.values()).some(itemUses);
 }
 
 // Reads a CorelDRAW file of any kind, and returns its drawing.
@@ -292,12 +292,17 @@ class CdrParserBase {
                 palette = s.u16();
                 s.skip(4);
             }
+            if (model === 1 && palette === 3) {
+                // Pantone, which is model 0 in older versions (those use 1 for CMYK), with other numbers
+                model = 0;
+            }
             color = { model, palette, value: s.u32() };
         } else if (this.version >= 400) {
             const model = s.u16();
             const [ c, m, y, k ] = [ s.u16(), s.u16(), s.u16(), s.u16() ];
             s.skip(2);
-            color = { model, value: ((k & 0xFF) << 24 | (y & 0xFF) << 16 | (m & 0xFF) << 8 | (c & 0xFF)) >>> 0 };
+            // Pantone colors have a number and a tint, instead of CMYK.
+            color = { model, value: model === 0 ? (m << 16 | c) >>> 0 : ((k & 0xFF) << 24 | (y & 0xFF) << 16 | (m & 0xFF) << 8 | (c & 0xFF)) >>> 0 };
         } else {
             color = { model: s.u8(), value: s.u32() };
         }
@@ -844,6 +849,7 @@ class CdrRiffParser extends CdrParserBase {
         this.pageSize = null;
         this.texts = new Map();
         this.textObjects = [];
+        this.patternObjects = [];
         this.textCount4 = 0;
         this.discard = new ResultNode("");
     }
@@ -860,6 +866,11 @@ class CdrRiffParser extends CdrParserBase {
         const context = { items: null, object: null, group: null, page: null, layer: null };
         this.addChunks(results.add("Chunks"), reader, 0, reader.length(), context, null, 0);
         this.resolveTexts();
+        // Patterns come before the fills and outlines that their objects use.
+        for (const object of this.patternObjects) {
+            object.fill = this.fills.get(object.fillId) || object.fill;
+            object.outline = this.outlines.get(object.outlineId) || object.outline;
+        }
         if (this.facingPages) {
             this.drawing.pages.forEach((page, k) => {
                 page.offsetX = (k % 2 === 0 ? 1 : -1) * page.width / 2;
@@ -947,6 +958,8 @@ class CdrRiffParser extends CdrParserBase {
                 const group = { items: [] };
                 if (context.items && !context.object) {
                     context.items.push(group);
+                } else if (context.isPatternList && !context.group) {
+                    group.isPattern = true;
                 }
                 context = Object.assign({}, context, { items: group.items, group, object: null });
                 break;
@@ -955,15 +968,19 @@ class CdrRiffParser extends CdrParserBase {
                 const object = { path: null };
                 if (context.items) {
                     context.items.push(object);
-                    drawing.objectCount++;
+                    if (context.isPatternList) {
+                        this.patternObjects.push(object);
+                    } else {
+                        drawing.objectCount++;
+                    }
                 }
                 context = Object.assign({}, context, { object });
                 break;
             }
             case "vect":
             case "clpt":
-                // Patterns and the like are drawn elsewhere.
-                context = Object.assign({}, context, { items: null, object: null, group: null, page: null });
+                // These aren't part of a page. Each group in "vect" is a pattern, which fills refer to.
+                context = Object.assign({}, context, { items: null, object: null, group: null, page: null, flagsFor: null, isPatternList: type === "vect" });
                 break;
             case "CDR3": case "CDR4": case "CDR5": case "CDR6": case "CDR7": case "CDR8": case "CDR9": case "CDRA": case "CDRB": case "CDRC": case "CDRD":
                 if (depth > 0) {
@@ -1061,11 +1078,13 @@ class CdrRiffParser extends CdrParserBase {
             case "spnd":
                 if (object) {
                     object.spnd = s.unsigned();
+                } else if (context.group && context.group.isPattern) {
+                    this.drawing.vectorPatterns.set(s.unsigned(), context.group);
                 }
                 break;
             case "bbox":
-                if (object) {
-                    object.bbox = [ s.coordinate(), s.coordinate(), s.coordinate(), s.coordinate() ];
+                if (object || context.group && context.group.isPattern) {
+                    (object || context.group).bbox = [ s.coordinate(), s.coordinate(), s.coordinate(), s.coordinate() ];
                 }
                 break;
         }
@@ -1203,6 +1222,7 @@ class CdrRiffParser extends CdrParserBase {
                         const id = p.u32();
                         if (id) {
                             object.fill = this.fills.get(id) || null;
+                            object.fillId = id;
                         }
                     }
                     break;
@@ -1213,6 +1233,7 @@ class CdrRiffParser extends CdrParserBase {
                         const id = p.u32();
                         if (id) {
                             object.outline = this.outlines.get(id) || null;
+                            object.outlineId = id;
                         }
                     }
                     break;
@@ -1240,7 +1261,7 @@ class CdrRiffParser extends CdrParserBase {
             object.path = cdrPolygonPath(object.path, object.polygon);
         }
         // Objects without a style of their own take those of their text style.
-        if (object.style && (!object.fill || !object.outline)) {
+        if (object.style !== undefined && (!object.fill || !object.outline)) {
             const style = this.getStyle(object.style);
             object.fill = object.fill || style.fill || null;
             object.outline = object.outline || style.outline || null;
@@ -1427,7 +1448,12 @@ class CdrRiffParser extends CdrParserBase {
                     break;
                 }
                 s.skip(2);
-                fill.pattern = this.readTile(s, type === 11 && version < 600 ? s.u32() : s.unsigned(), true);
+                if (type === 11 && version < 600) {
+                    // Textures cover the whole object.
+                    fill.pattern = { id: s.unsigned(), width: 1, height: 1, isRelative: true };
+                } else {
+                    fill.pattern = this.readTile(s, s.unsigned(), true);
+                }
                 if (version < 600 && type !== 10) {
                     // These are vector patterns and textures.
                     fill.type = 10;
@@ -1481,6 +1507,18 @@ class CdrRiffParser extends CdrParserBase {
                 node.value = bitmap.width + " × " + bitmap.height;
             }
             return;
+        }
+        if (reader.matches(start + 8, "%!PS")) {
+            node.value = "EPS file, " + (length - 8) + " bytes";
+            return;
+        }
+        if (this.version >= 700 && reader.matches(start + 8, "UI")) {
+            // The name of the file that the bitmap comes from can be before it.
+            const imageStart = start + 8 + reader.uintLeAt(start + 20);
+            if (imageStart < start + length && reader.matches(imageStart, "RI")) {
+                this.readRImage(node, reader, this.stream(reader, imageStart + 14), id, start + length);
+                return;
+            }
         }
         s.skip(this.version < 600 ? 14 : this.version < 700 ? 46 : 50);
         this.readRImage(node, reader, s, id, start + length);
@@ -1702,6 +1740,14 @@ class CdrRiffParser extends CdrParserBase {
     }
 
     // In version 4, the characters are part of the object.
+    // The style of an object's text, without the fill and outline, since those of the object come first
+    getTextStyle(id) {
+        const style = this.getStyle(id);
+        delete style.fill;
+        delete style.outline;
+        return style;
+    }
+
     readArtisticText(s, object, styleId) {
         if (this.version >= 400 && this.version < 500) {
             s.skip(2);
@@ -1713,14 +1759,16 @@ class CdrRiffParser extends CdrParserBase {
                 codes.push(s.u8());
                 s.skip(flags & 1 ? 23 : 1);
             }
-            const style = this.getStyle(styleId);
+            const style = this.getTextStyle(styleId);
             const text = decodeString(new Uint8Array(codes), "windows-1252").replace(/^\r\n?/, "");
             const lines = text.split(/\r\n|\r|\n/).map((line) => ({ spans: [ { text: line, style } ], align: style.align, spacing: style.spacing }));
             object.text = { lines };
             object.textStyle = styleId;
             return;
         }
-        const x = s.coordinate(), y = s.coordinate();
+        // Version 5 has pointers here that mean nothing in a file.
+        const hasPosition = this.version >= 600;
+        const x = hasPosition ? s.coordinate() : 0, y = hasPosition ? s.coordinate() : 0;
         object.text = { lines: [], x, y, isPending: true, styleId };
         this.textObjects.push(object);
     }
@@ -1940,7 +1988,7 @@ class CdrRiffParser extends CdrParserBase {
         if (codes.length === 0) {
             return;
         }
-        const base = this.getStyle(styleId);
+        const base = this.getTextStyle(styleId);
         const spans = [];
         let current = null;
         codes.forEach((code, i) => {
@@ -1956,7 +2004,7 @@ class CdrRiffParser extends CdrParserBase {
 
     // In version 7, characters can have two bytes.
     addTextBytes(textId, styleId, bytes, descriptions, styles) {
-        const base = this.getStyle(styleId);
+        const base = this.getTextStyle(styleId);
         const spans = [];
         let position = 0;
         for (let i = 0; i < descriptions.length && position < bytes.length; i++) {

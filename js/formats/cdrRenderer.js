@@ -215,7 +215,7 @@ function cdrColorToRgb(color, palette) {
     };
     switch (model) {
         case 0:
-            return cdrPantoneToRgb(c0 | (c1 << 8), Math.min(1, (c2 | (c3 << 8)) / 100));
+            return cdrPantoneToRgb(c0 | (c1 << 8), Math.min(1, (c2 | (c3 << 8)) / 100), color.palette === 3);
         case 1:
         case 2:
         case 21:
@@ -295,7 +295,11 @@ function cdrLabToRgb(l, a, b) {
     return (Math.round(Math.max(0, Math.min(255, r))) << 16) | (Math.round(Math.max(0, Math.min(255, g))) << 8) | Math.round(Math.max(0, Math.min(255, bl)));
 }
 
-// CorelDRAW 1 and 2 have Pantone colors, given by their position in its list, and a tint. The RGB
+// The Pantone colors of CorelDRAW 5 that are known, by number. They were measured in the preview images
+// of drawings that use them.
+const CDR5_PANTONE_COLORS = { 5: 0xF5730D, 6: 0xE71827, 7: 0x0035FF };
+
+// CorelDRAW 1 to 4 have Pantone colors, given by their position in its list, and a tint. The RGB
 // values of that list aren't included, so the colors are shown as tints of black: shades of gray.
 //
 // libcdr (https://wiki.documentfoundation.org/DLP/Libraries/libcdr) has the list, in the tables
@@ -304,9 +308,9 @@ function cdrLabToRgb(l, a, b) {
 // e.g. js/formats/cdrPalettes.js, defining CDR_PANTONE_COLORS as an array of 0xRRGGBB values by
 // index, listed among the scripts of the CDR format in fileformats.js. This function uses it if
 // it's defined.
-function cdrPantoneToRgb(index, tint) {
-    const table = typeof CDR_PANTONE_COLORS !== "undefined" ? CDR_PANTONE_COLORS : null;
-    const pure = table && index < table.length ? table[index] : 0;
+function cdrPantoneToRgb(index, tint, isVersion5) {
+    const table = isVersion5 ? CDR5_PANTONE_COLORS : typeof CDR_PANTONE_COLORS !== "undefined" ? CDR_PANTONE_COLORS : {};
+    const pure = table[index] || 0;
     const mix = (shift) => Math.round(255 * (1 - tint) + ((pure >> shift) & 0xFF) * tint);
     return (mix(16) << 16) | (mix(8) << 8) | mix(0);
 }
@@ -381,6 +385,8 @@ class CdrDrawing {
         this.pages = [];
         this.bitmaps = new Map();
         this.patterns = new Map();
+        // Groups of objects that fills can be made of, with the box of their tile as bbox
+        this.vectorPatterns = new Map();
         this.palette = new Map();
         this.warnings = new Set();
         // Groups whose transformation applies to their objects, as in old versions. In newer ones,
@@ -415,6 +421,7 @@ class CdrSvgWriter {
         this.ids = new Map();
         this.nextId = 1;
         this.bitmapUrls = new Map();
+        this.vectorTiles = new Map();
         let { width, height } = page;
         if (!(width > 0 && height > 0)) {
             width = height = 0;
@@ -596,18 +603,18 @@ class CdrSvgWriter {
                 break;
             }
             case 7: {
-                const id = this.getPattern(fill, transform);
+                const id = this.getPattern(fill, box);
                 result.push(id ? "fill=\"url(#" + id + ")\"" : "fill=\"" + this.color(fill.color) + "\"");
                 break;
             }
             case 9:
             case 10:
             case 11: {
-                const id = fill.pattern ? this.getImageFill(fill, transform) : null;
+                const id = fill.pattern ? this.getVectorFill(fill, box) || this.getImageFill(fill, box) : null;
                 if (id) {
                     result.push("fill=\"url(#" + id + ")\"");
                 } else {
-                    // Patterns of vector graphics and textures aren't drawn.
+                    // Patterns of version 6 and later are in a format of their own, which isn't read.
                     this.drawing.warnings.add("Some fills of full-color patterns or textures are shown in gray.");
                     result.push("fill=\"#ccc\"");
                 }
@@ -665,7 +672,7 @@ class CdrSvgWriter {
     }
 
     // A pattern of two colors, from a bitmap of 1 bit per pixel
-    getPattern(fill, transform) {
+    getPattern(fill, box) {
         const { pattern } = fill;
         const bits = pattern && this.drawing.patterns.get(pattern.id);
         if (!bits) {
@@ -685,27 +692,71 @@ class CdrSvgWriter {
             }
         }
         const url = "data:image/bmp;base64," + cdrBase64(cdrMakeBmp(width, height, pixels));
-        return this.addTiledImage(url, width, height, pattern, transform);
+        return this.addTiledImage(url, pattern, box);
     }
 
-    getImageFill(fill, transform) {
+    // A pattern or texture that is made of objects
+    getVectorFill(fill, box) {
+        const tile = this.getVectorTile(fill.pattern.id);
+        if (!tile) {
+            return null;
+        }
+        const number = (value) => this.format(value);
+        return this.define("p", "<pattern id=\"$ID\" " + this.getTileAttributes(fill.pattern, box) + " viewBox=\"0 0 " + number(tile.width) + " " + number(tile.height)
+            + "\" preserveAspectRatio=\"none\"><use xlink:href=\"#" + tile.id + "\"/></pattern>");
+    }
+
+    // Draws the objects of a pattern once, in their own size.
+    getVectorTile(patternId) {
+        if (this.vectorTiles.has(patternId)) {
+            return this.vectorTiles.get(patternId);
+        }
+        // (Until the tile is complete, so that a pattern can't contain itself.)
+        this.vectorTiles.set(patternId, null);
+        const group = this.drawing.vectorPatterns.get(patternId);
+        if (!group || !group.bbox) {
+            return null;
+        }
+        const [ x1, y1, x2, y2 ] = group.bbox;
+        const width = Math.abs(x2 - x1) * CDR_SVG_SCALE, height = Math.abs(y2 - y1) * CDR_SVG_SCALE;
+        if (!(width > 0 && height > 0)) {
+            return null;
+        }
+        const { elements, pageTransform, bounds, minimumStroke } = this;
+        this.elements = [];
+        this.pageTransform = [ CDR_SVG_SCALE, 0, -Math.min(x1, x2) * CDR_SVG_SCALE, 0, -CDR_SVG_SCALE, Math.max(y1, y2) * CDR_SVG_SCALE ];
+        this.minimumStroke = 0;
+        this.addItems(group.items, CDR_IDENTITY);
+        const content = this.elements.join("");
+        Object.assign(this, { elements, pageTransform, bounds, minimumStroke });
+        if (!content) {
+            return null;
+        }
+        const tile = { id: this.define("v", "<g id=\"$ID\">" + content + "</g>"), width, height };
+        this.vectorTiles.set(patternId, tile);
+        return tile;
+    }
+
+    getImageFill(fill, box) {
         const { pattern } = fill;
         const bitmap = this.drawing.bitmaps.get(pattern.id);
         const url = bitmap ? this.getBitmapUrl(bitmap, null) : null;
-        return url ? this.addTiledImage(url, bitmap.width, bitmap.height, pattern, transform) : null;
+        return url ? this.addTiledImage(url, pattern, box) : null;
     }
 
-    // Tiles have a size in inches, which doesn't change along with the object.
-    addTiledImage(url, width, height, pattern, transform) {
+    addTiledImage(url, pattern, box) {
+        return this.define("p", "<pattern id=\"$ID\" " + this.getTileAttributes(pattern, box) + " viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\">"
+            + "<image width=\"100\" height=\"100\" preserveAspectRatio=\"none\" style=\"image-rendering:pixelated\" href=\"" + url + "\"/></pattern>");
+    }
+
+    // Tiles start at the bottom left of the object. Their size is in inches, or relative to the object.
+    getTileAttributes(pattern, [ x0, y0, x1, y1 ]) {
         const number = (value) => this.format(value);
-        let tileWidth = pattern.width, tileHeight = pattern.height;
-        if (!(tileWidth > 0 && tileHeight > 0) || pattern.isRelative) {
-            tileWidth = tileHeight = 0.5;
+        let width = pattern.width * (pattern.isRelative ? x1 - x0 : CDR_SVG_SCALE), height = pattern.height * (pattern.isRelative ? y1 - y0 : CDR_SVG_SCALE);
+        if (!(width > 0.01 && height > 0.01)) {
+            width = height = 0.5 * CDR_SVG_SCALE;
         }
-        const w = tileWidth * CDR_SVG_SCALE, h = tileHeight * CDR_SVG_SCALE;
-        const [ ox, oy ] = cdrApply(transform, 0, 0);
-        return this.define("p", "<pattern id=\"$ID\" patternUnits=\"userSpaceOnUse\" x=\"" + number(ox) + "\" y=\"" + number(oy) + "\" width=\"" + number(w) + "\" height=\"" + number(h)
-            + "\"><image width=\"" + number(w) + "\" height=\"" + number(h) + "\" preserveAspectRatio=\"none\" style=\"image-rendering:pixelated\" href=\"" + url + "\"/></pattern>");
+        return "patternUnits=\"userSpaceOnUse\" x=\"" + number(x0) + "\" y=\"" + number(y1 - height) + "\" width=\"" + number(width) + "\" height=\"" + number(height) + "\"";
     }
 
     getStroke(outline, transform) {
