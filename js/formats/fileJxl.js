@@ -41,6 +41,8 @@ const JXL_BLEND_MODES = [ "Replace", "Add", "Blend", "Add, weighted by alpha", "
 const JXL_MAX_DEPTH = 8;
 const JXL_MAX_FRAMES = 10000;
 const JXL_MAX_TEXT = 65536;
+// For metadata, after decompression
+const JXL_MAX_METADATA = 1 << 26;
 
 function parseJxl(reader) {
     const results = new ResultNode("JPEG XL structure");
@@ -49,7 +51,7 @@ function parseJxl(reader) {
         if (reader.matches(0, [ 0xFF, 0x0A ])) {
             parser.parts.push({ index: 0, start: 0, size: reader.length() });
         } else {
-            parser.addBoxes(results.add("Container"), 0, reader.length(), 0);
+            parser.addBoxes(results.add("Container"), reader, 0, reader.length(), 0);
         }
     } catch (e) {
         reader.addWarning("Error while reading JPEG XL: " + e);
@@ -75,8 +77,8 @@ class JxlParser {
         this.hasJpegData = false;
     }
 
-    addBoxes(node, position, end, depth) {
-        const { reader } = this;
+    // The boxes can come from decompressed data, so the reader isn't always the one for the file.
+    addBoxes(node, reader, position, end, depth) {
         while (position + 8 <= end) {
             let size = reader.uintBeAt(position), headerSize = 8;
             const type = reader.getAsciiStringAt(position + 4, 4);
@@ -97,7 +99,7 @@ class JxlParser {
             const child = node.add(type.trim() + (JXL_BOX_NAMES[type] && JXL_BOX_NAMES[type] !== type ? " (" + JXL_BOX_NAMES[type] + ")" : ""), (size - headerSize) + " bytes");
             child.add("Offset", position);
             try {
-                this.addBox(child, type, start, boxEnd, depth);
+                this.addBox(child, reader, type, start, boxEnd, depth);
             } catch (e) {
                 reader.addWarning("Error while reading the " + type.trim() + " box: " + e);
             }
@@ -105,8 +107,8 @@ class JxlParser {
         }
     }
 
-    addBox(node, type, start, end, depth) {
-        const { reader } = this, size = Math.max(0, end - start);
+    addBox(node, reader, type, start, end, depth) {
+        const size = Math.max(0, end - start);
         switch (type) {
             case "ftyp": {
                 const brands = [];
@@ -141,14 +143,24 @@ class JxlParser {
             case "brob": {
                 const inner = reader.getAsciiStringAt(start, 4);
                 node.add("Type", inner.trim() + (JXL_BOX_NAMES[inner] && JXL_BOX_NAMES[inner] !== inner ? " (" + JXL_BOX_NAMES[inner] + ")" : ""));
-                node.add("Compression", "Brotli (can't be shown)");
+                node.add("Compression", "Brotli");
+                // These are the ones that the standard forbids.
+                if (depth < JXL_MAX_DEPTH && !/^(jxl|JXL|jbrd|brob|ftyp)/.test(inner)) {
+                    const { data, complete } = unbrotli(reader.bytesAt(start + 4, size - 4), JXL_MAX_METADATA), unpacked = new DataReader(data);
+                    unpacked.addWarning = reader.addWarning.bind(reader);
+                    node.add("Size when unpacked", data.length + " bytes" + (complete ? "" : " (damaged)"));
+                    if (!complete) {
+                        reader.addWarning("Some of the compressed metadata (" + inner.trim() + ") is damaged.");
+                    }
+                    this.addBox(node, unpacked, inner, 0, data.length, depth + 1);
+                }
                 break;
             }
             case "Exif": {
                 // It starts with the distance to the TIFF header.
                 const { preview } = addTiffStructure(node, reader, start + 4 + reader.uintBeAt(start), { isExif: true });
                 if (preview) {
-                    reader.setEmbeddedPreview(preview);
+                    this.reader.setEmbeddedPreview(preview);
                 }
                 break;
             }
@@ -157,7 +169,7 @@ class JxlParser {
                 break;
             case "jumb":
                 if (depth < JXL_MAX_DEPTH) {
-                    this.addBoxes(node, start, end, depth + 1);
+                    this.addBoxes(node, reader, start, end, depth + 1);
                 }
                 break;
             case "jumd": {

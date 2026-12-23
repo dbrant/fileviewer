@@ -44,7 +44,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - EXE, DLL, and other programs for Windows, DOS, and OS/2: the content is the icons, pictures, and fonts inside, if there are any. The code isn't disassembled. Digital signatures are described, but not verified. The resources of OS/2 programs, and the contents of .NET resource files, aren't shown.
 - GIF, PNG, WebP, AVIF, and JPEG XL: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.
 - HEIF: only the main image is shown, if the browser supports the format at all.
-- JPEG XL: the image is shown only if the browser supports the format. Otherwise, only the structure is shown, and the thumbnail if there is one. ICC profiles, and metadata that is compressed with Brotli, aren't shown.
+- JPEG XL: the image is shown only if the browser supports the format. Otherwise, only the structure is shown, and the thumbnail if there is one. ICC profiles aren't shown.
 - IFF: animations (ANIM) show only the frames that are complete images. Sounds (8SVX) aren't played, and AIFF sounds only if the browser supports them.
 - FITS: tables are described, but their rows aren't shown.
 - CINE: JPEG compression, and packed samples of 12 bits.
@@ -57,7 +57,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - `js/fileWorker.js` is the background worker that detects, parses, and decodes a file. Every open file has its own.
 - `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data from a file or from memory.
 - `js/formatting.js` contains functions that turn values into text, such as dates, durations, and flags.
-- `js/codecs/` contains decoders that are used by several formats: Deflate, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion and color filter interpolation. The larger decoders for a single format, such as DirectX textures and ART, are also here.
+- `js/codecs/` contains decoders that are used by several formats: Deflate, Brotli, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion and color filter interpolation. The larger decoders for a single format, such as DirectX textures and ART, are also here.
 - `js/formats/` contains the modules that parse each format. They are loaded only when needed. Of these, `metadata.js` describes the kinds of metadata that many formats have in common (XMP, ICC profiles, and IPTC), and parses embedded images. `tiff.js` does the same for Exif, and `xml.js` parses XML.
 - `js/viewers/` contains the viewers that display content of a certain type, such as images or text.
 - `js/app/` contains the application itself: menus, tabs, and settings. `fileWorkerClient.js` is what it uses to communicate with the workers.

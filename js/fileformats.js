@@ -332,7 +332,7 @@ var FileFormatList = [
         description: "JPEG XL image.",
         extensions: [ "jxl" ],
         wikiTitle: "JPEG XL",
-        scripts: METADATA_SCRIPTS.concat("formats/fileJxl.js"),
+        scripts: METADATA_SCRIPTS.concat("codecs/brotliDictionary.js", "codecs/brotli.js", "formats/fileJxl.js"),
         native: "image",
         mimeType: "image/jxl",
         detect: function(reader) {
