@@ -55,7 +55,8 @@ class ImageViewer {
         this.onStatusChange = () => {};
         this.scale = 1;
         this.fitting = true;
-        this.isVector = false;
+        // The SVG file that is shown, if the current page is one
+        this.vectorBlob = null;
         this.pageCount = 1;
         this.pageIndex = 0;
 
@@ -92,6 +93,10 @@ class ImageViewer {
                 this.zoomToFit();
             }
         });
+    }
+
+    get isVector() {
+        return this.vectorBlob !== null;
     }
 
     // Rejects if the image can't be displayed.
@@ -164,11 +169,13 @@ class ImageViewer {
 
     // Loads and displays a page. Rejects if that's not possible.
     async loadPage(index) {
-        let page = await this.content.getPage(index);
+        let page = await this.content.getPage(index), vectorBlob = null;
         if (page instanceof Blob) {
+            vectorBlob = page.type === "image/svg+xml" ? page : null;
             page = await this.loadImage(page);
         }
         if (!this.isDestroyed) {
+            this.vectorBlob = vectorBlob;
             this.pageName = this.content.getPageName ? this.content.getPageName(index) : "";
             this.display(page);
         }
@@ -184,7 +191,6 @@ class ImageViewer {
                 URL.revokeObjectURL(image.src);
                 reject(new Error("The browser can't display this image."));
             };
-            this.isVector = blob.type === "image/svg+xml";
             image.src = URL.createObjectURL(blob);
         });
     }
@@ -403,8 +409,12 @@ class ImageViewer {
         this.applyScale(Math.min(this.isVector ? Infinity : 1, this.element.offsetWidth / this.width, this.element.offsetHeight / this.height) || 1);
     }
 
-    // Returns the image as a Blob. Formats without transparency get a white background.
-    toBlob(mimeType) {
+    // Returns the image as a Blob. Formats without transparency get a white background. SVG is
+    // possible only for vector images.
+    async toBlob(mimeType) {
+        if (mimeType === "image/svg+xml") {
+            return this.vectorBlob;
+        }
         const canvas = document.createElement("canvas");
         canvas.width = this.width;
         canvas.height = this.height;

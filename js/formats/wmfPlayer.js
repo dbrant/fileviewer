@@ -392,7 +392,7 @@ class WmfPlayer {
                 return "none";
             }
             const size = " width=\"" + width + "\" height=\"" + height + "\"";
-            return "url(#" + this.define("pattern", " patternUnits=\"userSpaceOnUse\"" + size, "<image" + size + " href=\"" + url + "\"/>") + ")";
+            return "url(#" + this.define("pattern", " patternUnits=\"userSpaceOnUse\"" + size, "<image" + size + " xlink:href=\"" + url + "\"/>") + ")";
         }
         return brush.color === undefined ? "none" : this.getMixedColor(brush.color);
     }
@@ -647,7 +647,7 @@ class WmfPlayer {
         const clip = this.getClipAttribute();
         this.state.clip = outer;
         this.addElement("<g" + clip + this.getBlendStyle(settings.blending, settings.isInverted) + "><image width=\"" + bitmap.width + "\" height=\"" + bitmap.height
-            + "\" preserveAspectRatio=\"none\"" + (bitmap.bits === 1 ? " style=\"image-rendering:pixelated\"" : "") + " transform=\"matrix(" + [ scale.x, 0, 0, scale.y, left, top ].map((value) => String(Number(value.toFixed(6)))).join(" ") + ")\" href=\"" + url + "\"/></g>");
+            + "\" preserveAspectRatio=\"none\"" + (bitmap.bits === 1 ? " style=\"image-rendering:pixelated\"" : "") + " transform=\"matrix(" + [ scale.x, 0, 0, scale.y, left, top ].map((value) => String(Number(value.toFixed(6)))).join(" ") + ")\" xlink:href=\"" + url + "\"/></g>");
     }
 
     // Text
@@ -798,7 +798,7 @@ class WmfPlayer {
         const box = [ left, top, width, height ].map((value) => this.format(value));
         const definitions = Array.from(this.definitions, ([ definition, id ]) => definition.replace(/^<\w+/, "$& id=\"" + id + "\"")).join("");
         return new Blob([
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + this.format(Math.max(1, width * scale)) + "\" height=\"" + this.format(Math.max(1, height * scale)) + "\" viewBox=\"" + box.join(" ")
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"" + this.format(Math.max(1, width * scale)) + "\" height=\"" + this.format(Math.max(1, height * scale)) + "\" viewBox=\"" + box.join(" ")
                 + "\" preserveAspectRatio=\"none\"><defs>" + definitions + "</defs><rect x=\"" + box[0] + "\" y=\"" + box[1] + "\" width=\"" + box[2] + "\" height=\"" + box[3] + "\" fill=\"#ffffff\"/>\n",
             this.elements.join("\n"),
             "</svg>"

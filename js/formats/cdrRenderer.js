@@ -746,7 +746,7 @@ class CdrSvgWriter {
 
     addTiledImage(url, pattern, box) {
         return this.define("p", "<pattern id=\"$ID\" " + this.getTileAttributes(pattern, box) + " viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\">"
-            + "<image width=\"100\" height=\"100\" preserveAspectRatio=\"none\" style=\"image-rendering:pixelated\" href=\"" + url + "\"/></pattern>");
+            + "<image width=\"100\" height=\"100\" preserveAspectRatio=\"none\" style=\"image-rendering:pixelated\" xlink:href=\"" + url + "\"/></pattern>");
     }
 
     // Tiles start at the bottom left of the object. Their size is in inches, or relative to the object.
@@ -883,7 +883,7 @@ class CdrSvgWriter {
         }
         const matrix = [ m[0], m[3], m[1], m[4], m[2], m[5] ].map((value) => String(Number(value.toFixed(6)))).join(" ");
         this.elements.push("<g" + clip + "><image width=\"" + bitmap.width + "\" height=\"" + bitmap.height + "\" preserveAspectRatio=\"none\""
-            + (bitmap.bits === 1 ? " style=\"image-rendering:pixelated\"" : "") + " transform=\"matrix(" + matrix + ")\" href=\"" + url + "\"/></g>");
+            + (bitmap.bits === 1 ? " style=\"image-rendering:pixelated\"" : "") + " transform=\"matrix(" + matrix + ")\" xlink:href=\"" + url + "\"/></g>");
     }
 
     // Text is placed at the origin of its object, with the first line's baseline there.

@@ -6,6 +6,7 @@ A universal file viewer that runs in the browser. It displays files of all kinds
 - Each file has a **Content** view, a **Structure** view, and a **Hex** view.
 - If a file has several images, such as the pages of a TIFF or the frames of an animation, a bar below the image switches between them, and plays them if they're timed.
 - Files are recognized by their contents, even if their extension is wrong.
+- Images can be exported as PNG or JPEG. Drawings, such as those of CorelDRAW and Windows Metafiles, can also be exported as SVG.
 - Images and other files embedded within a file (such as the thumbnail in a photo) are parsed recursively.
 - Files can be of any size, such as videos of many gigabytes. Only the parts that are needed are loaded into memory.
 - Everything is processed locally. Nothing is uploaded.

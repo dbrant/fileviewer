@@ -30,6 +30,7 @@
     const hasDocument = () => workspace.active !== null;
     const activeImage = () => workspace.active && workspace.active.activeImage;
     const hasImage = () => !!activeImage();
+    const hasVectorImage = () => hasImage() && activeImage().isVector;
     const hasPages = () => hasImage() && activeImage().pageCount > 1;
     const showPage = (step) => activeImage().goToPage(activeImage().pageIndex + step);
     const canPlay = () => hasImage() && activeImage().canPlay;
@@ -40,6 +41,7 @@
         open: { label: "Open…", keys: { mod: true, key: "o" }, run: () => fileInput.click() },
         exportPng: { label: "Export as PNG…", enabled: hasImage, run: () => exportImage("image/png", "png") },
         exportJpeg: { label: "Export as JPEG…", enabled: hasImage, run: () => exportImage("image/jpeg", "jpg") },
+        exportSvg: { label: "Export as SVG…", enabled: hasVectorImage, run: () => exportImage("image/svg+xml", "svg") },
         close: { label: "Close", keys: { alt: true, key: "KeyW", name: "W" }, enabled: hasDocument, run: () => workspace.close(activeDocument()) },
         closeAll: { label: "Close All", enabled: hasDocument, run: () => workspace.closeAll() },
 
@@ -95,7 +97,7 @@
 
     const c = commands;
     const menuBar = new MenuBar(byId("menuBar"), [
-        { label: "File", items: () => [ c.open, MENU_SEPARATOR, c.exportPng, c.exportJpeg, MENU_SEPARATOR, c.close, c.closeAll ] },
+        { label: "File", items: () => [ c.open, MENU_SEPARATOR, c.exportPng, c.exportJpeg, c.exportSvg, MENU_SEPARATOR, c.close, c.closeAll ] },
         { label: "Edit", items: () => [ c.copy, c.copyStructure, MENU_SEPARATOR, c.selectAll ] },
         { label: "View", items: () => [
             c.viewContent, c.viewStructure, c.viewHex, MENU_SEPARATOR,
