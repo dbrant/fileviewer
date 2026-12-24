@@ -13,7 +13,7 @@ A universal file viewer that runs in the browser. It displays files of all kinds
 
 The goal is to be able to open files from any format ever made, and to assist digital preservation by ensuring that obsolete formats continue to be supported, in an open-source way.
 
-Available at http://dbrant.github.io/fileviewer/
+Available live at https://rivendell.dmitrybrant.com/fileviewer
 
 ## Running it
 
