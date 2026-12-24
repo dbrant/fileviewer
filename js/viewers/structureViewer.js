@@ -45,13 +45,17 @@ class StructureViewer {
             info.push([ "Modified", new Date(file.lastModified).toLocaleString() ]);
         }
         info.push([ "Format", format.name === UnknownFileFormat.name ? format.description : format.name + " — " + format.description ]);
+        const references = [];
         if (format.wikiTitle) {
-            info.push([ "On Wikipedia", new ResultLink(format.wikiTitle, wikipediaUrl(format.wikiTitle)) ]);
+            references.push(new ResultLink("Wikipedia", wikipediaUrl(format.wikiTitle)));
         }
         const archiveTitle = format.archiveTitle || (format.extensions[0] || getFileExtension(file.name)).toUpperCase();
         if (archiveTitle) {
-            info.push([ "On Just Solve the File Format Problem",
-                new ResultLink(archiveTitle, "http://fileformats.archiveteam.org/wiki/" + encodeURIComponent(archiveTitle.replace(/ /g, "_"))) ]);
+            references.push(new ResultLink("JStFFP",
+                "http://fileformats.archiveteam.org/wiki/" + encodeURIComponent(archiveTitle.replace(/ /g, "_"))));
+        }
+        if (references.length > 0) {
+            info.push([ "References", references ]);
         }
         return info;
     }
@@ -70,7 +74,7 @@ class StructureViewer {
             const term = document.createElement("dt");
             term.textContent = key;
             const description = document.createElement("dd");
-            description.append(this.createValue(value));
+            [].concat(value).forEach((item, i) => description.append(i > 0 ? ", " : "", this.createValue(item)));
             list.append(term, description);
         });
         return list;
@@ -216,7 +220,8 @@ class StructureViewer {
     }
 
     toText() {
-        const lines = this.fileInfo.map(([ key, value ]) => key + ": " + this.getText(value));
+        const lines = this.fileInfo.map(([ key, value ]) => key + ": "
+            + (Array.isArray(value) ? value.map((link) => link.url).join(", ") : this.getText(value)));
         const addNode = (node, indent) => {
             const value = this.getText(node.value);
             lines.push("  ".repeat(indent) + this.cleanText(node.key) + (value ? ": " + value : ""));
