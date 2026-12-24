@@ -1047,6 +1047,28 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "RSB",
+        description: "Red Storm texture, used in games such as Rainbow Six.",
+        extensions: [ "rsb" ],
+        wikiTitle: "Red Storm Entertainment",
+        scripts: [ "formats/fileRsb.js" ],
+        detect: function(reader) {
+            // There is no signature, but the size has to match the dimensions.
+            if (reader.length() < 32 || reader.uintLeAt(0) !== 0 || reader.uintLeAt(12) > 1) {
+                return false;
+            }
+            const width = reader.uintLeAt(4), height = reader.uintLeAt(8), pixels = width * height;
+            const start = reader.uintLeAt(12) === 1 ? 1040 + pixels : 16;
+            if (width === 0 || height === 0 || width > 16384 || height > 16384 || start + 16 > reader.length()) {
+                return false;
+            }
+            const depths = [ 0, 4, 8, 12 ].map((offset) => reader.uintLeAt(start + offset)), bits = depths.reduce((sum, depth) => sum + depth, 0);
+            return depths.every((depth) => depth <= 8) && [ 16, 24, 32 ].includes(bits) && start + 16 + pixels * bits / 8 <= reader.length();
+        },
+        parse: function(reader) { return parseRsb(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
