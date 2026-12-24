@@ -877,6 +877,18 @@ var FileFormatList = [
         parse: function(reader) { return parseQoa(reader); }
     }),
 
+    new FileFormat({
+        name: "CAF",
+        description: "Apple Core Audio.",
+        extensions: [ "caf" ],
+        wikiTitle: "Core Audio Format",
+        scripts: [ "codecs/pcm.js", "codecs/alac.js", "formats/fileCaf.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "caff\0\x01");
+        },
+        parse: function(reader) { return parseCaf(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
