@@ -15,7 +15,7 @@
  size       Size of the decompressed data. Decompression stops when it's reached.
  maxSize    Limit on the size, if it's not known in advance.
 
- Returns { data, complete }.
+ Returns { data, complete, inputSize }, where the last one is how many bytes were used.
  */
 const inflate = (function() {
 
@@ -217,7 +217,7 @@ const inflate = (function() {
             console.log("Incomplete Deflate data: " + e);
         }
         // With a known size, missing data is left as zeros.
-        return { data: options.size !== undefined ? output : output.subarray(0, outPos), complete };
+        return { data: options.size !== undefined ? output : output.subarray(0, outPos), complete, inputSize: inPos - (bitCount >> 3) };
     };
 })();
 

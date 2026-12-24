@@ -106,6 +106,19 @@ const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/j
 // Formats are tested in this order.
 var FileFormatList = [
 
+    new FileFormat({
+        name: "GZIP",
+        description: "Compressed file.",
+        extensions: [ "gz", "tgz", "svgz", "emz", "wmz" ],
+        wikiTitle: "Gzip",
+        archiveTitle: "GZ",
+        scripts: [ "codecs/compression.js", "formats/tiff.js", "formats/innerFile.js", "formats/fileGzip.js" ],
+        detect: function(reader) {
+            return reader.length() >= 18 && reader.matches(0, [ 0x1F, 0x8B, 8 ]) && (reader.byteAt(3) & 0xE0) === 0;
+        },
+        parse: function(reader) { return parseGzip(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
