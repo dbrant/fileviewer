@@ -135,7 +135,8 @@ class JpgParser {
             }
         }
         if (!ended) {
-            reader.addWarning("The JPEG data has no end marker, so the file is probably truncated.");
+            reader.addWarning(reader.depth > 0 ? "An embedded JPEG image has no end marker, so it's probably incomplete."
+                : "The JPEG data has no end marker, so the file is probably truncated.");
         }
         this.addMultiPartData();
         if (ended && position < length) {

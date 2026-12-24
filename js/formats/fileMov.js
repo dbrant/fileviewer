@@ -387,7 +387,7 @@ class MovParser {
             case "CMT2":
             case "CMT3":
             case "CMT4": {
-                const names = { "CMT3": TIFF_CANON_TAGS, "CMT4": TIFF_GPS_TAGS }[type] || TIFF_TAGS;
+                const names = { "CMT3": MAKER_CANON_TAGS, "CMT4": TIFF_GPS_TAGS }[type] || TIFF_TAGS;
                 const { tiff, directories } = addTiffStructure(node, reader, start, { names });
                 if (type === "CMT1" && directories.length > 0) {
                     this.previews.orientation = tiff.getNumber(directories[0], 274, 0);

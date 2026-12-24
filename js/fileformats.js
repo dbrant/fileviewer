@@ -100,7 +100,7 @@ var FileFormat = function(properties) {
 };
 
 // Scripts for formats that can have Exif, XMP, ICC, or Photoshop metadata, or embedded images
-const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/tiff.js", "formats/xml.js", "formats/metadata.js",
+const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/makerNoteTags.js", "formats/tiff.js", "formats/xml.js", "formats/metadata.js",
     "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js" ];
 
 // Formats are tested in this order.

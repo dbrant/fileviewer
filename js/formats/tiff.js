@@ -17,7 +17,7 @@ const TIFF_MAX_DEPTH = 8;
 const TIFF_MAX_VALUES_SHOWN = 64;
 
 // Tags that contain the offsets of other directories
-const TIFF_DIRECTORY_TAGS = [ 330, 400, 34665, 34853, 40965, 0xC6F5 ];
+const TIFF_DIRECTORY_TAGS = [ 330, 400, 0x8290, 34665, 34853, 40965, 0xC6F5 ];
 
 /*
  A TIFF structure within a file. Options:
@@ -58,17 +58,22 @@ class TiffStructure {
         return this.littleEndian ? this.reader.ulongLeAt(position) : this.reader.ulongBeAt(position);
     }
 
-    // Reads the directory at an offset. Returns { entries, next }, where the entries are a Map
-    // by tag, or null if the offset is invalid. Damaged entries are left out.
+    // Reads the directory at an offset. Returns null if there is none.
     readDirectory(offset) {
-        const length = this.reader.length();
-        let position = this.origin + offset;
+        return offset > 0 ? this.readDirectoryAt(this.origin + offset) : null;
+    }
+
+    // Reads the directory at a position in the file. Returns { offset, entries, next }, where the
+    // entries are a Map by tag, or null if the position is invalid. Damaged entries are left out.
+    // In some maker notes, there are unused bytes (padding) between the count and the entries.
+    readDirectoryAt(position, padding) {
+        const length = this.reader.length(), offset = position - this.origin;
         const countSize = this.isBig ? 8 : 2, entrySize = this.isBig ? 20 : 12, inlineSize = this.isBig ? 8 : 4;
-        if (offset <= 0 || position + countSize > length) {
+        if (position < 0 || position + countSize > length) {
             return null;
         }
         const count = this.isBig ? this.ulongAt(position) : this.ushortAt(position);
-        position += countSize;
+        position += countSize + (padding || 0);
         const entries = new Map();
         for (let i = 0; i < count && position + entrySize <= length; i++, position += entrySize) {
             const tag = this.ushortAt(position), type = this.ushortAt(position + 2);
@@ -215,13 +220,14 @@ class TiffDescriber {
         const reader = this.tiff.reader;
         if (names === TIFF_TAGS && directory.entries.has(271)) {
             this.make = this.tiff.getText(directory.entries.get(271));
+            this.model = this.tiff.getText(directory.entries.get(272));
         }
         for (const entry of directory.entries.values()) {
             const rawName = this.tiff.isPanasonicRaw && names === TIFF_TAGS ? TIFF_PANASONIC_RAW_TAGS[entry.tag] : null;
             const label = "[0x" + entry.tag.toString(16).toUpperCase() + "] " + (rawName || names[entry.tag] || "Unknown tag");
             const child = node.add(label);
             try {
-                const canRepair = names === TIFF_MINOLTA_TAGS;
+                const canRepair = names === MAKER_MINOLTA_TAGS;
                 // Tag 347 has only the tables that are shared by the parts of a JPEG image.
                 if (entry.type === TIFF_TYPE_UNDEFINED && entry.size > 100 && entry.tag !== 347 && this.previews.addImage(child, "JPEG image", entry.position, entry.size, canRepair)) {
                     child.value = entry.size + " bytes";
@@ -238,10 +244,8 @@ class TiffDescriber {
                 this.addMapLinks(node, directory);
             } else if (names === TIFF_TAGS) {
                 this.addJpegImage(node, directory);
-            } else if (names === TIFF_OLYMPUS_SETTINGS_TAGS) {
-                this.addMakerNotePreview(node, directory, 0x101);
-            } else if (names === TIFF_MINOLTA_TAGS) {
-                this.addMakerNotePreview(node, directory, 0x88, true);
+            } else {
+                this.addMakerNotePreviews(node, directory, names);
             }
         } catch (e) {
             reader.addWarning("Error while reading TIFF directory: " + e);
@@ -254,7 +258,7 @@ class TiffDescriber {
         const { tiff } = this;
         const { tag, size } = entry;
         if (TIFF_DIRECTORY_TAGS.includes(tag)) {
-            const names = tag === 34853 ? TIFF_GPS_TAGS : TIFF_TAGS;
+            const names = tag === 34853 ? TIFF_GPS_TAGS : tag === 0x8290 ? MAKER_KODAK_RAW_TAGS : TIFF_TAGS;
             const offsets = tiff.getNumbers(entry, 100);
             offsets.forEach((offset, i) => {
                 const child = offsets.length > 1 ? node.add("Image " + (i + 1)) : node;
@@ -315,7 +319,15 @@ class TiffDescriber {
     describeValue(entry, names) {
         const { tiff } = this;
         if (entry.type === TIFF_TYPE_ASCII) {
-            const text = tiff.getText(entry);
+            let text = tiff.getText(entry);
+            if (names !== TIFF_TAGS) {
+                // Some cameras don't clear the rest of the space for a value after its text.
+                text = text.replace(/; [^;]*[^\x20-\x7E][^]*$/, "");
+            }
+            const known = names === TIFF_GPS_TAGS && TIFF_GPS_VALUE_NAMES[entry.tag];
+            if (known && known[text]) {
+                return describeEnum(text, known);
+            }
             return names === TIFF_TAGS && (entry.tag === 271 || entry.tag === 272) ? wikiLinkifyString(text) : text;
         }
         if (entry.type === TIFF_TYPE_UNDEFINED && entry.count > 4) {
@@ -325,11 +337,15 @@ class TiffDescriber {
             return isText ? decodeString(bytes) : formatHexBytes(bytes, TIFF_MAX_VALUES_SHOWN) + " (" + bytes.length + " bytes)";
         }
         const values = tiff.getNumbers(entry, TIFF_MAX_VALUES_SHOWN);
+        if (entry.type === TIFF_TYPE_UNDEFINED && entry.count === 4 && /^[0-9A-Za-z]{4}$/.test(String.fromCharCode(...values))) {
+            // Versions are stored as four digits or letters.
+            return String.fromCharCode(...values);
+        }
+        const known = names === TIFF_TAGS ? TIFF_VALUE_NAMES[entry.tag] : names === TIFF_GPS_TAGS ? TIFF_GPS_VALUE_NAMES[entry.tag] : null;
+        if (known && values.length > 0) {
+            return values.map((value) => describeEnum(value, known)).join(", ");
+        }
         if (names === TIFF_TAGS) {
-            const known = TIFF_VALUE_NAMES[entry.tag];
-            if (known && values.length > 0) {
-                return values.map((value) => describeEnum(value, known)).join(", ");
-            }
             const formatted = values.length === 1 ? this.describeCameraSetting(entry.tag, values[0]) : null;
             if (formatted) {
                 return formatted;
@@ -385,81 +401,90 @@ class TiffDescriber {
         return decodeText(bytes).replace(/\0[^]*/, "").trim();
     }
 
-    // Maker notes are usually a directory in the same format, preceded by a signature.
     addMakerNote(node, entry, directory, depth) {
         const { reader } = this.tiff;
-        const start = entry.position;
-        const order = (offset) => reader.matches(start + offset, "MM");
-        const isBig = !this.tiff.littleEndian;
-        const make = this.make || "";
-        let names = null, offset = 0, origin = this.tiff.origin, bigEndian = isBig;
-
-        if (reader.matches(start, "FUJIFILM")) {
-            // Always little-endian, with offsets relative to the maker note.
-            names = TIFF_FUJI_TAGS;
-            offset = reader.uintLeAt(start + 8);
-            origin = start;
-            bigEndian = false;
-        } else if (reader.matches(start, "Nikon\0\x01")) {
-            names = TIFF_NIKON1_TAGS;
-            offset = 8;
-        } else if (reader.matches(start, "Nikon\0")) {
-            // A complete TIFF structure of its own
-            names = TIFF_NIKON_TAGS;
-            origin = start + 10;
-            bigEndian = order(10);
-            offset = 10 + (bigEndian ? reader.uintBeAt(start + 14) : reader.uintLeAt(start + 14));
-        } else if (reader.matches(start, "OLYMPUS\0")) {
-            names = TIFF_OLYMPUS_TAGS;
-            origin = start;
-            bigEndian = order(8);
-            offset = 12;
-        } else if (reader.matches(start, "OM SYSTEM\0")) {
-            names = TIFF_OLYMPUS_TAGS;
-            origin = start;
-            bigEndian = order(12);
-            offset = 16;
-        } else if (reader.matches(start, "LEICA\0")) {
-            names = TIFF_LEICA_TAGS;
-            offset = 8;
-        } else if (reader.matches(start, "OLYMP\0")) {
-            names = TIFF_OLYMPUS_TAGS;
-            offset = 8;
-        } else if (reader.matches(start, "Panasonic\0")) {
-            names = TIFF_PANASONIC_TAGS;
-            offset = 12;
-        } else if (reader.matches(start, "SONY DSC ") || reader.matches(start, "SONY CAM ")) {
-            names = TIFF_SONY_TAGS;
-            offset = 12;
-        } else if (reader.matches(start, "Apple iOS\0")) {
-            names = TIFF_APPLE_TAGS;
-            origin = start;
-            bigEndian = order(12);
-            offset = 14;
-        } else if (/^canon/i.test(make)) {
-            names = TIFF_CANON_TAGS;
-        } else if (/^nikon/i.test(make)) {
-            names = TIFF_NIKON_TAGS;
-        } else if (/minolta/i.test(make)) {
-            names = TIFF_MINOLTA_TAGS;
-        } else {
+        const { position, size } = entry;
+        for (const type of MAKER_NOTE_TYPES) {
+            const isMatch = (!type.signature || reader.matches(position, type.signature)) && (!type.make || type.make.test(this.make || ""))
+                && (!type.model || type.model.test(this.model || ""));
+            if (!isMatch) {
+                continue;
+            }
+            let { bigEndian } = type;
+            if (type.order !== undefined) {
+                bigEndian = reader.matches(position + type.order, "MM");
+            }
+            const start = position + (typeof type.start === "function" ? type.start(reader, position, bigEndian) : type.start || 0);
+            if (bigEndian === undefined) {
+                // A directory begins with the number of its entries, which is small.
+                const little = reader.ushortLeAt(start), big = reader.ushortBeAt(start);
+                bigEndian = little === big ? !this.tiff.littleEndian : big < little;
+            }
+            if (!type.signature && !this.isMakerNoteDirectory(start, position + size, bigEndian)) {
+                break;
+            }
+            const origin = type.origin !== undefined ? position + type.origin : this.findMakerNoteOrigin(start, position, size, bigEndian);
+            const tiff = new TiffStructure(reader, { origin, bigEndian });
+            const makerNote = tiff.readDirectoryAt(start, type.padding);
+            if (makerNote) {
+                const describer = new TiffDescriber(tiff, this.previews);
+                describer.visited = this.visited;
+                describer.addDirectory(node, makerNote, type.names, depth + 1);
+            }
             return;
         }
-        const tiff = new TiffStructure(reader, { origin, bigEndian });
-        const makerNote = tiff.readDirectory(start + offset - origin);
-        if (makerNote) {
-            const describer = new TiffDescriber(tiff, this.previews);
-            describer.visited = this.visited;
-            describer.addDirectory(node, makerNote, names, depth + 1);
+        // A few cameras store text instead.
+        const [ text ] = /^[\x20-\x7E\r\n]*/.exec(reader.getAsciiStringAt(position, Math.min(size, 1000)));
+        if (text.trim().length >= 10) {
+            node.add("Text", text.trim());
         }
+    }
+
+    // Tells whether there seems to be a directory, for maker notes that have no signature.
+    isMakerNoteDirectory(start, end, bigEndian) {
+        const { reader } = this.tiff;
+        const count = start + 2 <= end ? reader.ushortAt(start, !bigEndian) : 0;
+        if (count === 0 || start + 2 + count * 12 > end) {
+            return false;
+        }
+        const type = reader.ushortAt(start + 4, !bigEndian);
+        return type > 0 && type < TIFF_TYPE_SIZES.length && TIFF_TYPE_SIZES[type] > 0;
+    }
+
+    // Finds what the offsets in a maker note are relative to, by checking where its values would be.
+    // It's usually the start of the metadata, and sometimes the start of the maker note, which can
+    // differ even between cameras of the same maker. If a program has moved the maker note without
+    // updating the offsets, it's neither, but the values are still right after the directory.
+    findMakerNoteOrigin(start, position, size, bigEndian) {
+        const { reader, origin } = this.tiff;
+        // Many Canon cameras store the original offset of the maker note at its end.
+        const end = position + size - 8;
+        if (/^canon/i.test(this.make || "") && reader.matches(end, bigEndian ? "MM\0*" : "II*\0")) {
+            return position - reader.uintAt(end + 4, !bigEndian);
+        }
+        const count = reader.ushortAt(start, !bigEndian);
+        const values = [];
+        for (let i = 0, p = start + 2; i < count && p + 12 <= reader.length(); i++, p += 12) {
+            const length = (TIFF_TYPE_SIZES[reader.ushortAt(p + 2, !bigEndian)] || 0) * reader.uintAt(p + 4, !bigEndian);
+            if (length > 4) {
+                values.push({ offset: reader.uintAt(p + 8, !bigEndian), length });
+            }
+        }
+        const firstValue = start + 2 + count * 12;
+        const countMatches = (base) => values.filter(({ offset, length }) => base + offset >= firstValue && base + offset + length <= position + size).length;
+        const matches = countMatches(origin), noteMatches = countMatches(position);
+        if (values.length >= 4 && Math.max(matches, noteMatches) < values.length / 2) {
+            const moved = firstValue + 4 - values.reduce((lowest, { offset }) => Math.min(lowest, offset), Infinity);
+            if (countMatches(moved) === values.length) {
+                return moved;
+            }
+        }
+        return noteMatches > matches ? position : origin;
     }
 
     // Adds a directory that a tag in a maker note refers to. It can also be the tag's value itself.
     addMakerNoteDirectory(node, entry, parentNames, depth) {
-        const names = parentNames === TIFF_NIKON_TAGS && entry.tag === 0x11 ? TIFF_TAGS
-            : parentNames !== TIFF_OLYMPUS_TAGS ? null
-            : entry.tag === 0x2020 ? TIFF_OLYMPUS_SETTINGS_TAGS
-            : [ 0x2010, 0x2030, 0x2040, 0x2050 ].includes(entry.tag) ? {} : null;
+        const names = (MAKER_NOTE_DIRECTORIES.get(parentNames) || {})[entry.tag];
         if (!names) {
             return;
         }
@@ -468,19 +493,20 @@ class TiffDescriber {
         if (!isInline && ![ 4, 13 ].includes(entry.type)) {
             return;
         }
-        const directory = tiff.readDirectory(isInline ? entry.position - tiff.origin : tiff.getNumbers(entry, 1)[0]);
+        const directory = isInline ? tiff.readDirectoryAt(entry.position) : tiff.readDirectory(tiff.getNumbers(entry, 1)[0]);
         if (directory) {
             node.value = "";
             this.addDirectory(node, directory, names, depth + 1);
         }
     }
 
-    // Adds an image given by a tag with its position, followed by one with its size.
-    addMakerNotePreview(node, directory, tag, canRepair) {
+    addMakerNotePreviews(node, directory, names) {
         const { tiff } = this;
-        const offset = tiff.getNumber(directory, tag, 0);
-        if (offset > 0) {
-            this.previews.addImage(node, "Preview image", tiff.origin + offset, tiff.getNumber(directory, tag + 1, 0), canRepair);
+        for (const [ positionTag, sizeTag ] of MAKER_NOTE_PREVIEWS.get(names) || []) {
+            const offset = tiff.getNumber(directory, positionTag, 0);
+            if (offset > 0) {
+                this.previews.addImage(node, "Preview image", tiff.origin + offset, tiff.getNumber(directory, sizeTag, 0), names === MAKER_MINOLTA_TAGS);
+            }
         }
     }
 
