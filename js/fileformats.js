@@ -132,6 +132,20 @@ var FileFormatList = [
         parse: function(reader) { return parseCompress(reader); }
     }),
 
+    new FileFormat({
+        name: "SZDD",
+        description: "File compressed with Microsoft's COMPRESS.EXE.",
+        extensions: [ "ex_", "dl_", "hl_" ],
+        wikiTitle: "SZDD",
+        archiveTitle: "MS-DOS installation compression",
+        scripts: [ "formats/innerFile.js", "formats/fileSzdd.js" ],
+        detect: function(reader) {
+            return reader.length() > 14 && (reader.matches(0, [ 0x53, 0x5A, 0x44, 0x44, 0x88, 0xF0, 0x27, 0x33 ]) || reader.matches(0, [ 0x53, 0x5A, 0x20, 0x88, 0xF0, 0x27, 0x33, 0xD1 ])
+                || reader.matches(0, [ 0x4B, 0x57, 0x41, 0x4A, 0x88, 0xF0, 0x27, 0xD1 ]));
+        },
+        parse: function(reader) { return parseSzdd(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
