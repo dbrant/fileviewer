@@ -970,6 +970,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "OFR",
+        description: "OptimFROG audio, a lossless format.",
+        extensions: [ "ofr", "ofs" ],
+        wikiTitle: "OptimFROG",
+        archiveTitle: "OptimFROG",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileOfr.js"),
+        detect: function(reader) {
+            return reader.length() >= 20 && reader.matches(0, "OFR ") && [ 12, 15 ].includes(reader.uintLeAt(4));
+        },
+        parse: function(reader) { return parseOfr(reader); }
+    }),
+
+    new FileFormat({
         name: "MP3",
         description: "MPEG-1 or MPEG-2 Audio Layer III.",
         extensions: [ "mp3", "mp2", "mp1", "mpga" ],
