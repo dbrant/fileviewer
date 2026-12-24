@@ -61,6 +61,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - MIDI: played with a few simple waveforms, which don't sound much like the actual instruments.
 - FLV: videos are played if they are in H.264. The older formats (Sorenson H.263, VP6, and screen video) aren't supported, but their sound is played.
 - DAV: only videos in H.264 are played.
+- R3D: frames are only shown for the first cameras (RED One), since later ones encrypt them.
 
 ## How it's organized
 

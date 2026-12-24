@@ -1037,6 +1037,18 @@ var FileFormatList = [
         parse: function(reader) { return parseDav(reader); }
     }),
 
+    new FileFormat({
+        name: "R3D",
+        description: "Raw video of a RED camera.",
+        extensions: [ "r3d" ],
+        wikiTitle: "Redcode",
+        scripts: [ "codecs/jpeg2000.js", "codecs/demosaic.js", "formats/fileR3d.js" ],
+        detect: function(reader) {
+            return reader.length() > 324 && (reader.matches(4, "RED1") || reader.matches(4, "RED2"));
+        },
+        parse: function(reader) { return parseR3d(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
