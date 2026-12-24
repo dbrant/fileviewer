@@ -910,6 +910,38 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "AAC",
+        description: "Advanced Audio Coding.",
+        extensions: [ "aac", "adts" ],
+        wikiTitle: "Advanced Audio Coding",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/videoStreams.js", "formats/fileMpeg.js", "formats/fileAac.js"),
+        native: "audio",
+        mimeType: "audio/aac",
+        detect: function(reader) {
+            let position = 0;
+            if (reader.matches(0, "ID3") && reader.length() > 14) {
+                position = 10 + reader.bytesAt(6, 4).reduce((sum, b) => sum * 128 + (b & 0x7F), 0);
+            }
+            // The signature is weak, so check that several frames follow each other.
+            for (let i = 0; i < 4; i++) {
+                if (position === reader.length() && i > 1) {
+                    return true;
+                }
+                if (position + 7 > reader.length() || reader.byteAt(position) !== 0xFF || (reader.byteAt(position + 1) & 0xF6) !== 0xF0) {
+                    return false;
+                }
+                const length = reader.uintBeAt(position + 2) >>> 5 & 0x1FFF;
+                if (length < 8) {
+                    return false;
+                }
+                position += length;
+            }
+            return true;
+        },
+        parse: function(reader) { return parseAac(reader); }
+    }),
+
+    new FileFormat({
         name: "MP3",
         description: "MPEG-1 or MPEG-2 Audio Layer III.",
         extensions: [ "mp3", "mp2", "mp1", "mpga" ],
