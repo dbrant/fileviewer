@@ -1069,6 +1069,21 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "BSAVE",
+        description: "Memory or image that was saved by a BASIC program.",
+        extensions: [ "bsv", "bas" ],
+        wikiTitle: "BSAVE (bitmap format)",
+        archiveTitle: "BSAVE",
+        scripts: [ "codecs/color.js", "formats/fileBsv.js" ],
+        detect: function(reader) {
+            // After the header and the data, there can be a byte that marks the end, and padding.
+            const size = reader.length() >= 8 && reader.byteAt(0) === 0xFD ? reader.ushortLeAt(5) : 0;
+            return size > 0 && reader.length() >= 7 + size && reader.length() <= 7 + size + 128;
+        },
+        parse: function(reader) { return parseBsv(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
