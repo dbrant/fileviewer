@@ -101,16 +101,6 @@ function tarIsEmptyBlock(reader, offset) {
     return reader.bytesAt(offset, TAR_BLOCK_SIZE).every((b) => b === 0);
 }
 
-function tarDescribeMode(mode) {
-    const letters = Array.from("rwxrwxrwx", (letter, i) => mode & (0x100 >> i) ? letter : "-");
-    [ [ 0x800, 2, "s" ], [ 0x400, 5, "s" ], [ 0x200, 8, "t" ] ].forEach(([ bit, index, letter ]) => {
-        if (mode & bit) {
-            letters[index] = letters[index] === "-" ? letter.toUpperCase() : letter;
-        }
-    });
-    return (mode & 0xFFF).toString(8).padStart(4, "0") + " (" + letters.join("") + ")";
-}
-
 function tarDescribeOwner(name, id) {
     return name && id !== null ? name + " (" + id + ")" : name || String(id);
 }
@@ -167,7 +157,7 @@ class TarFileList {
             }
         });
         if (entry.mode !== null) {
-            node.add("Permissions", tarDescribeMode(entry.mode));
+            node.add("Permissions", formatFileMode(entry.mode));
         }
         if (entry.userName || entry.userId !== null) {
             node.add("Owner", tarDescribeOwner(entry.userName, entry.userId));

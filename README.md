@@ -27,7 +27,7 @@ Then open http://127.0.0.1:8000/ in a browser. The option `--bind` makes the sit
 
 ## Current support
 
-The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, MPEG-1 and MPEG-2 videos and transport streams (which most browsers can't play), PDF, RAR, TAR, ELF and Mach-O programs, Windows shortcuts, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
+The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, MPEG-1 and MPEG-2 videos and transport streams (which most browsers can't play), PDF, RAR, 7-Zip, TAR, ELF and Mach-O programs, Windows shortcuts, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
 
 Images are decoded by the browser if it supports the format, and by our own code otherwise. These features aren't supported yet:
 
@@ -44,6 +44,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - EXE, DLL, and other programs for Windows, DOS, and OS/2: the content is the icons, pictures, and fonts inside, if there are any. The code isn't disassembled. Digital signatures are described, but not verified. The resources of OS/2 programs, and the contents of .NET resource files, aren't shown.
 - ELF and Mach-O (programs and libraries for Linux, macOS, and other systems): the code isn't disassembled, and debug information isn't shown. Signatures are described, but not verified. Names of C++, Rust, and Swift symbols are shown in their encoded form.
 - LNK (Windows shortcuts): the contents of some rare items, such as those of portable devices, are shown only as the texts that are found inside. Shortcuts within jump lists aren't supported.
+- 7-Zip: files aren't unpacked. The list of files can't be shown if it's encrypted too. In archives that are split into volumes, the list is at the end of the last one, so it can't be shown for the first one alone.
 - GIF, PNG, WebP, AVIF, and JPEG XL: animations can be paused and viewed frame by frame only if the browser has the `ImageDecoder` interface. Otherwise they just play.
 - HEIF: only the main image is shown, if the browser supports the format at all.
 - JPEG XL: the image is shown only if the browser supports the format. Otherwise, only the structure is shown, and the thumbnail if there is one. ICC profiles aren't shown.
@@ -59,7 +60,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - `js/fileWorker.js` is the background worker that detects, parses, and decodes a file. Every open file has its own.
 - `js/datareader.js` contains `DataReader` and `DataStream`, for reading binary data from a file or from memory.
 - `js/formatting.js` contains functions that turn values into text, such as dates, durations, and flags.
-- `js/codecs/` contains decoders that are used by several formats: Deflate, Brotli, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion and color filter interpolation. The larger decoders for a single format, such as DirectX textures and ART, are also here.
+- `js/codecs/` contains decoders that are used by several formats: Deflate, Brotli, LZMA, PackBits, CCITT fax, JPEG, JPEG-LS, and JPEG 2000, as well as color conversion and color filter interpolation. The larger decoders for a single format, such as DirectX textures and ART, are also here.
 - `js/formats/` contains the modules that parse each format. They are loaded only when needed. Of these, `metadata.js` describes the kinds of metadata that many formats have in common (XMP, ICC profiles, and IPTC), and parses embedded images. `tiff.js` does the same for Exif, and `xml.js` parses XML.
 - `js/viewers/` contains the viewers that display content of a certain type, such as images or text.
 - `js/app/` contains the application itself: menus, tabs, and settings. `fileWorkerClient.js` is what it uses to communicate with the workers.

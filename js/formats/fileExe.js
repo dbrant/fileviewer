@@ -68,8 +68,8 @@ const EXE_VISUAL_STUDIO = [ [ 14, 50, "2026" ], [ 14, 30, "2022" ], [ 14, 20, "2
     [ 7, 10, ".NET 2003" ], [ 7, 0, ".NET 2002" ], [ 6, 0, "6.0" ], [ 5, 0, "97" ] ];
 
 // Data that installers and self-extracting archives keep after the program
-const EXE_APPENDED = [ [ 4, [ 0xEF, 0xBE, 0xAD, 0xDE, 0x4E, 0x75, 0x6C, 0x6C ], "NSIS installer" ], [ 0, "7z\xBC\xAF\x27\x1C", "7-Zip archive" ], [ 0, "MSCF", "Cabinet file" ], [ 0, "Inno Setup", "Inno Setup installer" ], [ 0, "zlb\x1A", "Inno Setup installer" ],
-    [ 0, "idska32\x1A", "Inno Setup installer" ], [ 0, "ISSetupStream", "InstallShield installer" ], [ 0, "InstallShield", "InstallShield installer" ], [ 0, ";!@Install@!UTF-8!", "7-Zip installer" ], [ 0, "NB0", "CodeView debug information" ],
+const EXE_APPENDED = [ [ 4, [ 0xEF, 0xBE, 0xAD, 0xDE, 0x4E, 0x75, 0x6C, 0x6C ], "NSIS installer" ], [ 0, "MSCF", "Cabinet file" ], [ 0, "Inno Setup", "Inno Setup installer" ], [ 0, "zlb\x1A", "Inno Setup installer" ],
+    [ 0, "idska32\x1A", "Inno Setup installer" ], [ 0, "ISSetupStream", "InstallShield installer" ], [ 0, "InstallShield", "InstallShield installer" ], [ 0, "NB0", "CodeView debug information" ],
     [ 0, "NB1", "CodeView debug information" ], [ 0, "FB0", "Borland debug information" ], [ 0, "FBOV", "Borland overlay" ], [ 0, "FBPR", "Borland Pascal data" ] ];
 // Marks that some programs leave in the header of DOS programs
 const EXE_DOS_TOOLS = [ [ 0x1E, "PKLITE", "PKLITE (compressed)" ], [ 0x1C, "LZ09", "LZEXE 0.90 (compressed)" ], [ 0x1C, "LZ91", "LZEXE 0.91 (compressed)" ], [ 0x1C, "RJSX", "ARJ self-extracting archive" ], [ 0x25, "LHarc's SFX", "LHarc self-extracting archive" ],
@@ -186,6 +186,12 @@ function exeAddAppendedData(results, reader, start, end) {
     if (known) {
         node.add("Contents", known[2]);
         return;
+    }
+    // Installers made with 7-Zip have settings before the archive.
+    if (reader.matches(start, ";!@Install@!UTF-8!")) {
+        const archive = reader.indexOf("7z\xBC\xAF\x27\x1C", start, Math.min(end, start + 0x10000));
+        node.add("Settings of the 7-Zip installer", reader.getStringAt(start, Math.min(4096, (archive < 0 ? end : archive) - start), "utf-8").trim());
+        start = archive < 0 ? end : archive;
     }
     exeAddNestedFile(node, reader, start, end - start);
 }

@@ -969,6 +969,18 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "7Z",
+        description: "7-Zip archive.",
+        extensions: [ "7z", "cb7" ],
+        wikiTitle: "7z",
+        scripts: [ "codecs/compression.js", "codecs/lzma.js", "formats/file7z.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "7z\xBC\xAF\x27\x1C");
+        },
+        parse: function(reader) { return parseSevenZip(reader); }
+    }),
+
+    new FileFormat({
         name: "AMR",
         description: "Adaptive Multi-Rate audio codec.",
         extensions: [ "amr" ],

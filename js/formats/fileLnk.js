@@ -31,10 +31,6 @@ const LNK_FLAGS = {
     0x2000: "run as administrator", 0x4000: "icon path with variables", 0x8000: "no alias for the folders", 0x20000: "compatibility layer", 0x40000: "no tracking", 0x80000: "properties of the target", 0x100000: "no tracking of the path", 0x200000: "no tracking of known folders",
     0x400000: "no alias for known folders", 0x800000: "link to another shortcut", 0x1000000: "remove alias when saving", 0x2000000: "prefer the path with variables", 0x4000000: "keep the local list for network paths"
 };
-const LNK_ATTRIBUTES = {
-    1: "read-only", 2: "hidden", 4: "system", 0x10: "folder", 0x20: "archive", 0x40: "device", 0x80: "normal", 0x100: "temporary", 0x200: "sparse", 0x400: "reparse point", 0x800: "compressed", 0x1000: "offline", 0x2000: "not indexed", 0x4000: "encrypted",
-    0x8000: "integrity stream", 0x20000: "no scrub data", 0x80000: "pinned", 0x100000: "unpinned", 0x400000: "recall on access"
-};
 const LNK_WINDOWS = { 1: "Normal", 3: "Maximized", 7: "Minimized" };
 const LNK_DRIVE_TYPES = [ "Unknown", "No root directory", "Removable drive", "Hard disk", "Network drive", "CD-ROM", "RAM disk" ];
 const LNK_NETWORK_TYPES = { 0x20000: "Windows (SMB)", 0x250000: "Clearcase", 0x2E0000: "WebDAV", 0x2F0000: "Hummingbird", 0x340000: "RSA", 0x3B0000: "ObjectiveDFS", 0x3D0000: "NFS (Citrix)", 0x400000: "VMware", 0x410000: "VirtualBox", 0x420000: "NFS (Microsoft)", 0x430000: "Google Drive" };
@@ -120,7 +116,7 @@ class LnkParser {
         const { reader, results, flags, info } = this, node = results.add("Header");
         node.add("Contents and options", describeFlags(flags, LNK_FLAGS));
         info.attributes = reader.uintLeAt(24);
-        node.add("Attributes of the target", describeFlags(info.attributes, LNK_ATTRIBUTES));
+        node.add("Attributes of the target", describeFlags(info.attributes, WINDOWS_FILE_ATTRIBUTES));
         node.add("Target created", lnkFormatTime(reader, 28));
         node.add("Target last accessed", lnkFormatTime(reader, 36));
         node.add("Target modified", lnkFormatTime(reader, 44));
@@ -274,7 +270,7 @@ class LnkParser {
             node.add("Created", details.created);
             node.add("Last accessed", details.accessed);
         }
-        node.add("Attributes", describeFlags(attributes, LNK_ATTRIBUTES));
+        node.add("Attributes", describeFlags(attributes, WINDOWS_FILE_ATTRIBUTES));
         if (details.reference) {
             node.add("Number of the file (NTFS)", details.reference);
         }

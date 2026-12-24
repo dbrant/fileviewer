@@ -66,6 +66,22 @@ function formatDosDate(date, time) {
         + " " + pad(time >> 11) + ":" + pad((time >> 5) & 0x3F) + ":" + pad((time & 0x1F) * 2);
 }
 
+const WINDOWS_FILE_ATTRIBUTES = {
+    1: "read-only", 2: "hidden", 4: "system", 0x10: "folder", 0x20: "archive", 0x40: "device", 0x80: "normal", 0x100: "temporary", 0x200: "sparse", 0x400: "reparse point", 0x800: "compressed", 0x1000: "offline", 0x2000: "not indexed", 0x4000: "encrypted",
+    0x8000: "integrity stream", 0x20000: "no scrub data", 0x80000: "pinned", 0x100000: "unpinned", 0x400000: "recall on access"
+};
+
+// Formats the permissions of a file on Unix.
+function formatFileMode(mode) {
+    const letters = Array.from("rwxrwxrwx", (letter, i) => mode & (0x100 >> i) ? letter : "-");
+    [ [ 0x800, 2, "s" ], [ 0x400, 5, "s" ], [ 0x200, 8, "t" ] ].forEach(([ bit, index, letter ]) => {
+        if (mode & bit) {
+            letters[index] = letters[index] === "-" ? letter.toUpperCase() : letter;
+        }
+    });
+    return (mode & 0xFFF).toString(8).padStart(4, "0") + " (" + letters.join("") + ")";
+}
+
 function formatHexBytes(bytes, limit) {
     const max = limit || 32;
     const text = Array.from(bytes.subarray ? bytes.subarray(0, max) : bytes.slice(0, max), (b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");
