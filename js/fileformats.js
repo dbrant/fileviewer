@@ -931,6 +931,20 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "LNK",
+        description: "Windows shortcut.",
+        extensions: [ "lnk" ],
+        wikiTitle: "Shortcut (computing)",
+        archiveTitle: "Windows Shortcut",
+        scripts: METADATA_SCRIPTS.concat("codecs/ccitt.js", "formats/oleImages.js", "formats/fileOle.js", "formats/exeSignature.js", "formats/fileExe.js", "formats/lnkNames.js", "formats/fileLnk.js"),
+        detect: function(reader) {
+            // The size of the header, and the ID of its class
+            return reader.length() >= 76 && reader.matches(0, [ 0x4C, 0, 0, 0, 1, 0x14, 2, 0, 0, 0, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46 ]);
+        },
+        parse: function(reader) { return parseLnk(reader); }
+    }),
+
+    new FileFormat({
         name: "OLE",
         description: "Microsoft OLE container format.",
         extensions: [ "doc", "xls", "ppt", "msi", "msg", "fpx", "awd", "ppp" ],
