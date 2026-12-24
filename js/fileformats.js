@@ -191,6 +191,19 @@ var FileFormatList = [
         parse: function(reader) { return parseFat(reader); }
     }),
 
+    new FileFormat({
+        name: "QIC",
+        description: "Contents of a QIC-40 or QIC-80 backup tape.",
+        extensions: [ "bin", "qic" ],
+        wikiTitle: "Quarter-inch cartridge",
+        archiveTitle: "QIC",
+        scripts: [ "formats/fileQic.js" ],
+        detect: function(reader) {
+            return reader.length() >= 256 && (reader.matches(0, [ 0x55, 0xAA, 0x55, 0xAA ]) || (reader.matches(0, "VTBL") && reader.ushortLeAt(4) <= reader.ushortLeAt(6)));
+        },
+        parse: function(reader) { return parseQic(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
