@@ -159,6 +159,19 @@ var FileFormatList = [
         parse: function(reader) { return parseAce(reader); }
     }),
 
+    new FileFormat({
+        name: "StuffIt",
+        description: "Macintosh archive of files.",
+        extensions: [ "sit" ],
+        wikiTitle: "StuffIt",
+        archiveTitle: "StuffIt",
+        scripts: [ "formats/fileSit.js" ],
+        detect: function(reader) {
+            return reader.length() > 100 && (reader.matches(0, "StuffIt (c)1997-") || (reader.matches(0, "SIT!") && reader.matches(10, "rLau")));
+        },
+        parse: function(reader) { return parseSit(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
