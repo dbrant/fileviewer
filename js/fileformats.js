@@ -957,6 +957,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "APE",
+        description: "Monkey's Audio, a lossless format.",
+        extensions: [ "ape", "apl" ],
+        wikiTitle: "Monkey's Audio",
+        archiveTitle: "Monkey's Audio",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileApe.js"),
+        detect: function(reader) {
+            return reader.length() >= 32 && reader.matches(0, "MAC ") && reader.ushortLeAt(4) >= 3000 && reader.ushortLeAt(4) < 10000;
+        },
+        parse: function(reader) { return parseApe(reader); }
+    }),
+
+    new FileFormat({
         name: "MP3",
         description: "MPEG-1 or MPEG-2 Audio Layer III.",
         extensions: [ "mp3", "mp2", "mp1", "mpga" ],

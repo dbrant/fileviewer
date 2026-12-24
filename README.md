@@ -57,6 +57,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - AU: sounds that are compressed with G.721, G.722, or G.723 aren't played.
 - CAF: only uncompressed and Apple Lossless audio is played.
 - AC-3 and OptimFROG: played only if the browser supports the format, which most don't.
+- Monkey's Audio, Windows Media, and RealMedia: only the structure and the cover art are shown, since browsers can't play them.
 
 ## How it's organized
 
