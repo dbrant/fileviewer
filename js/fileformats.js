@@ -146,6 +146,19 @@ var FileFormatList = [
         parse: function(reader) { return parseSzdd(reader); }
     }),
 
+    new FileFormat({
+        name: "ACE",
+        description: "WinAce archive of files.",
+        extensions: [ "ace" ],
+        wikiTitle: "ACE (compressed file format)",
+        archiveTitle: "ACE",
+        scripts: [ "codecs/compression.js", "formats/fileAce.js" ],
+        detect: function(reader) {
+            return reader.length() > 32 && reader.matches(7, "**ACE**");
+        },
+        parse: function(reader) { return parseAce(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
