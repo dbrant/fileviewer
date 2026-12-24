@@ -56,6 +56,7 @@ function parseJpg(reader) {
     // Browsers don't support these, and Chrome shows some of them as an empty image instead
     // of reporting an error.
     const isUnusual = parser.isLossless || parser.isJpegLs || parser.bitsPerSample > 8;
+    reader.isUnusualJpeg = isUnusual;
     const pictures = parser.getOtherPictures();
     if (pictures.length > 0) {
         reader.setContent({
@@ -146,7 +147,14 @@ class JpgParser {
     skipScan(node, start) {
         const { reader } = this;
         let restarts = 0, position = start;
-        while (true) {
+        if (this.isUnescaped) {
+            // Anything in the data can look like a marker, so use the last end marker.
+            position = reader.length();
+            for (let i = reader.indexOf([ 0xFF, 0xD9 ], start); i >= 0; i = reader.indexOf([ 0xFF, 0xD9 ], i + 2)) {
+                position = i;
+            }
+        }
+        while (!this.isUnescaped) {
             position = reader.indexOf([ 0xFF ], position);
             if (position < 0 || position + 1 >= reader.length()) {
                 position = reader.length();
@@ -189,7 +197,11 @@ class JpgParser {
             }
             const p = position + 1 + count * 2;
             if (this.isLossless) {
-                node.add("Predictor", reader.byteAt(p));
+                // The standard ones are up to 7. Hasselblad cameras use 8 for their own kind of
+                // compression, in which FF bytes aren't followed by a zero.
+                const predictor = reader.byteAt(p);
+                this.isUnescaped = predictor === 8;
+                node.add("Predictor", predictor + (this.isUnescaped ? " (Hasselblad)" : ""));
                 node.add("Point transform", reader.byteAt(p + 2) & 0xF);
             } else if (this.isJpegLs) {
                 node.add("Near-lossless tolerance", reader.byteAt(p));

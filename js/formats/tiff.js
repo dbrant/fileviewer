@@ -528,9 +528,13 @@ class TiffDescriber {
         const { tiff } = this;
         const { entries } = directory;
         let offset = tiff.getNumber(directory, 513, 0), length = tiff.getNumber(directory, 514, 0);
-        // The image can also be in the usual place, if it's not divided into parts.
-        const [ offsetTag, sizeTag ] = entries.has(273) ? [ 273, 279 ] : [ 324, 325 ];
-        if (offset === 0 && entries.has(offsetTag) && entries.get(offsetTag).count === 1) {
+        // The image can also be in the usual place. Some Sony cameras divide it into tiles, but
+        // also describe all of them together as a single strip.
+        const isTiled = entries.has(324);
+        const [ offsetTag, sizeTag ] = isTiled ? [ 324, 325 ] : [ 273, 279 ];
+        let partCount = 1;
+        if (offset === 0 && entries.has(offsetTag)) {
+            partCount = entries.get(offsetTag).count;
             offset = tiff.getNumber(directory, offsetTag, 0);
             length = tiff.getNumber(directory, sizeTag, 0);
         }
@@ -538,7 +542,11 @@ class TiffDescriber {
         if (offset === 0 || !tiff.reader.matches(position, [ 0xFF, 0xD8, 0xFF ])) {
             return;
         }
-        if (tiff.isSensorData(directory) && !entries.has(513)) {
+        if (partCount > 1) {
+            // Each part is a JPEG image of its own, and they usually have the same structure.
+            const part = node.add("First " + (isTiled ? "tile" : "strip") + " of " + partCount, length + " bytes");
+            part.addResult(parseJpg(tiff.reader.subReader(position, length)));
+        } else if (tiff.isSensorData(directory) && !entries.has(513)) {
             addEmbeddedImage(node, "JPEG image", tiff.reader, position, length);
         } else {
             this.previews.addImage(node, "JPEG image", position, length);

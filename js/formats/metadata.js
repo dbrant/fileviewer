@@ -9,7 +9,7 @@
 // and images. Each function adds to a node of the structure tree.
 
 // Adds a picture along with its own structure. Returns the picture as a Blob, or null if it's
-// not in a format that is supported here.
+// not in a format that browsers can show.
 function addEmbeddedImage(node, name, reader, offset, length) {
     const image = reader.subReader(offset, length);
     let type = null, parse = null;
@@ -35,6 +35,10 @@ function addEmbeddedImage(node, name, reader, offset, length) {
     image.depth = (reader.depth || 0) + 1;
     if (parse && image.depth < 6) {
         child.addResult(parse(image));
+    }
+    if (image.isUnusualJpeg) {
+        child.value = image.length() + " bytes, in a type of JPEG that browsers can't show";
+        return null;
     }
     return blob;
 }
