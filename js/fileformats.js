@@ -902,6 +902,19 @@ var FileFormatList = [
         parse: function(reader) { return parseMidi(reader); }
     }),
 
+    new FileFormat({
+        name: "RealMedia",
+        description: "RealAudio or RealVideo.",
+        extensions: [ "rm", "rmvb", "ra", "rv" ],
+        wikiTitle: "RealMedia",
+        archiveTitle: "RealMedia",
+        scripts: [ "formats/fileRm.js" ],
+        detect: function(reader) {
+            return reader.length() >= 18 && (reader.matches(0, ".RMF\0\0\0") || reader.matches(0, ".ra\xFD\0"));
+        },
+        parse: function(reader) { return parseRm(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
