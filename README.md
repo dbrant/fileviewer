@@ -27,7 +27,7 @@ Then open http://127.0.0.1:8000/ in a browser. The option `--bind` makes the sit
 
 ## Current support
 
-The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, MPEG-1 and MPEG-2 videos and transport streams (which most browsers can't play), PDF, RAR, 7-Zip, TAR, ELF and Mach-O programs, Windows shortcuts, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
+The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, BPG, MPEG-1 and MPEG-2 videos and transport streams (which most browsers can't play), PDF, RAR, 7-Zip, TAR, ELF and Mach-O programs, Windows shortcuts, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
 
 Images are decoded by the browser if it supports the format, and by our own code otherwise. These features aren't supported yet:
 
@@ -51,6 +51,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - IFF: animations (ANIM) show only the frames that are complete images. Sounds (8SVX) aren't played, and AIFF sounds only if the browser supports them.
 - FITS: tables are described, but their rows aren't shown.
 - CINE: JPEG compression, and packed samples of 12 bits.
+- BPG: images aren't decoded. If the Exif metadata has a thumbnail, that is shown instead.
 - LFP (Lytro): raw pictures are shown as the sensor sees them, through an array of tiny lenses. Turning them into a photo takes calibration data for the specific camera.
 - CUT (Dr. Halo): images are shown in shades of gray, since their colors are in a separate file.
 
@@ -136,18 +137,8 @@ To display a new type of content, such as rich text, add a class to `js/viewers/
 
 ----
 
-Copyright &copy; 2016 Dmitry Brant
+Copyright &copy; 2016-2026 Dmitry Brant
 
-http://dmitrybrant.com
+https://dmitrybrant.com
 
-    Licensed under the Apache License, Version 2.0 (the "License");
-    you may not use this file except in compliance with the License.
-    You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-    Unless required by applicable law or agreed to in writing, software
-    distributed under the License is distributed on an "AS IS" BASIS,
-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    See the License for the specific language governing permissions and
-    limitations under the License.
+Licensed under the [MIT License](LICENSE), except for `js/codecs/brotliDictionary.js`, which is from [Brotli](https://github.com/google/brotli), by the Brotli Authors, and also under the MIT License.

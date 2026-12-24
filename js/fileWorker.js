@@ -1,27 +1,14 @@
 /*
  Copyright (c) 2026 Dmitry Brant.
- http://dmitrybrant.com
+ https://dmitrybrant.com
 
- Licensed under the Apache License, Version 2.0 (the "License");
- you may not use this file except in compliance with the License.
- You may obtain a copy of the License at
-
- http://www.apache.org/licenses/LICENSE-2.0
-
- Unless required by applicable law or agreed to in writing, software
- distributed under the License is distributed on an "AS IS" BASIS,
- WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- See the License for the specific language governing permissions and
- limitations under the License.
+ Licensed under the MIT License. See the LICENSE file for the full text.
  */
 
 /*
  Detects, parses, and decodes one file in the background. Each open file has its own worker, which
  the page uses by means of FileWorkerClient in js/app/fileWorkerClient.js.
  */
-
-// bpgdec8.js adds its decoder to the window.
-self.window = self;
 
 importScripts("datareader.js", "formatting.js", "fileformats.js");
 
