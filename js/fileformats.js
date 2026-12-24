@@ -101,7 +101,7 @@ var FileFormat = function(properties) {
 
 // Scripts for formats that can have Exif, XMP, ICC, or Photoshop metadata, or embedded images
 const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/makerNoteTags.js", "formats/tiff.js", "formats/xml.js", "formats/metadata.js",
-    "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js" ];
+    "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js", "formats/fileBmp.js" ];
 
 // Formats are tested in this order.
 var FileFormatList = [
@@ -643,11 +643,20 @@ var FileFormatList = [
         description: "Windows or OS/2 bitmap.",
         extensions: [ "bmp", "dib" ],
         wikiTitle: "BMP file format",
-        scripts: METADATA_SCRIPTS.concat("formats/fileBmp.js"),
+        scripts: METADATA_SCRIPTS.concat("codecs/ccitt.js"),
         native: "image",
         detect: function(reader) {
-            // The reserved fields aren't always zero, so check the size of the header.
-            return reader.matches(0, "BM") && reader.length() >= 26 && [ 12, 16, 40, 52, 56, 64, 108, 124 ].includes(reader.uintLeAt(14));
+            const isArray = reader.matches(0, "BA"), start = isArray ? 14 : 0;
+            if (!looksLikeBmp(reader, start)) {
+                return false;
+            }
+            const type = reader.getAsciiStringAt(start, 2);
+            if (type === "CI" || type === "IC") {
+                return { name: "OS/2 icon", description: "OS/2 icon.", extensions: [ "ico" ], archiveTitle: "OS/2 Icon", native: null };
+            } else if (type === "CP" || type === "PT") {
+                return { name: "OS/2 pointer", description: "OS/2 mouse pointer.", extensions: [ "ptr" ], archiveTitle: "OS/2 Pointer", native: null };
+            }
+            return isArray ? { description: "Array of OS/2 bitmaps.", archiveTitle: "OS/2 Bitmap Array", native: null } : true;
         },
         parse: function(reader) { return parseBmp(reader); }
     }),
@@ -1055,6 +1064,17 @@ function findTransportPackets(reader, limit) {
         }
     }
     return null;
+}
+
+// Checks for the header of a bitmap, or an OS/2 icon or pointer.
+function looksLikeBmp(reader, position) {
+    if (position + 26 > reader.length() || ![ "BM", "CI", "IC", "CP", "PT" ].includes(reader.getAsciiStringAt(position, 2))) {
+        return false;
+    }
+    // The reserved fields aren't always zero, so check the second header.
+    const size = reader.uintLeAt(position + 14);
+    return [ 12, 16, 40, 52, 56, 64, 108, 124 ].includes(size)
+        || (size > 16 && size < 124 && position + 30 <= reader.length() && reader.ushortLeAt(position + 26) === 1 && [ 1, 2, 4, 8, 16, 24, 32, 64 ].includes(reader.ushortLeAt(position + 28)));
 }
 
 function looksLikeExe(reader) {

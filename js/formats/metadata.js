@@ -23,6 +23,7 @@ function addEmbeddedImage(node, name, reader, offset, length) {
         type = "image/gif";
     } else if (image.matches(0, "BM")) {
         type = "image/bmp";
+        parse = parseBmp;
     } else if (image.matches(0, "RIFF") && image.matches(8, "WEBP")) {
         type = "image/webp";
     } else {
