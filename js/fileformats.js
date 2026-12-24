@@ -853,6 +853,19 @@ var FileFormatList = [
         parse: function(reader) { return parseAu(reader); }
     }),
 
+    new FileFormat({
+        name: "VOC",
+        description: "Creative Voice audio, used by Sound Blaster cards.",
+        extensions: [ "voc" ],
+        wikiTitle: "Creative Voice file",
+        archiveTitle: "Creative Voice File",
+        scripts: [ "codecs/pcm.js", "formats/fileVoc.js" ],
+        detect: function(reader) {
+            return reader.length() >= 26 && reader.matches(0, "Creative Voice File\x1A");
+        },
+        parse: function(reader) { return parseVoc(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
