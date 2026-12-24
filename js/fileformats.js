@@ -172,6 +172,25 @@ var FileFormatList = [
         parse: function(reader) { return parseSit(reader); }
     }),
 
+    new FileFormat({
+        name: "FAT",
+        description: "Image of a disk with a FAT file system.",
+        extensions: [ "img", "ima", "flp", "vfd" ],
+        wikiTitle: "File Allocation Table",
+        archiveTitle: "FAT",
+        scripts: [ "formats/fileFat.js" ],
+        detect: function(reader) {
+            if (reader.length() < 65536 || !(reader.byteAt(0) === 0xE9 || (reader.byteAt(0) === 0xEB && reader.byteAt(2) === 0x90))) {
+                return false;
+            }
+            // The table starts with a copy of the byte for the type of the disk.
+            const sectorSize = reader.ushortLeAt(11), clusterSize = reader.byteAt(13), tableStart = reader.ushortLeAt(14) * sectorSize, media = reader.byteAt(21);
+            return [ 512, 1024, 2048, 4096 ].includes(sectorSize) && clusterSize > 0 && (clusterSize & (clusterSize - 1)) === 0 && [ 1, 2 ].includes(reader.byteAt(16)) && media >= 0xF0
+                && tableStart > 0 && tableStart + 3 < reader.length() && reader.byteAt(tableStart) === media && reader.byteAt(tableStart + 1) === 0xFF;
+        },
+        parse: function(reader) { return parseFat(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

@@ -511,7 +511,13 @@ class DataStream {
     }
 }
 
-const stringDecoders = {};
+// The upper half of the character set of DOS, code page 437
+const CP437_CHARACTERS = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0";
+
+// Browsers don't support this one.
+const stringDecoders = {
+    "cp437": { decode: (bytes) => Array.from(bytes, (b) => b < 0x80 ? String.fromCharCode(b) : CP437_CHARACTERS[b - 0x80]).join("") }
+};
 
 // Decodes text up to the first null character, if any. Without an encoding, it's Windows-1252.
 function decodeString(bytes, encoding) {

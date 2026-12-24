@@ -16,8 +16,6 @@ const ZIP_SYSTEMS = {
     11: "MVS", 12: "VSE", 13: "Acorn RISC OS", 14: "VFAT", 15: "Alternate MVS", 16: "BeOS", 17: "Tandem", 18: "OS/400", 19: "macOS"
 };
 
-// The upper half of code page 437, which is used for names that aren't in UTF-8
-const ZIP_CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0";
 
 // Many formats are really ZIP files. They can be recognized by the names of the files inside.
 const ZIP_FILE_TYPES = [
@@ -151,7 +149,7 @@ function zipDescribeFile(parent, file) {
 }
 
 function zipDecodeText(bytes, isUtf8) {
-    return isUtf8 ? new TextDecoder("utf-8").decode(bytes) : Array.from(bytes, (b) => b < 0x80 ? String.fromCharCode(b) : ZIP_CP437[b - 0x80]).join("");
+    return decodeString(bytes, isUtf8 ? "utf-8" : "cp437");
 }
 
 class ZipArchive {
