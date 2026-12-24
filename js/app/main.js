@@ -43,10 +43,10 @@
         exportJpeg: { label: "Export as JPEG…", enabled: hasImage, run: () => exportImage("image/jpeg", "jpg") },
         exportSvg: { label: "Export as SVG…", enabled: hasVectorImage, run: () => exportImage("image/svg+xml", "svg") },
         close: { label: "Close", keys: { alt: true, key: "KeyW", name: "W" }, enabled: hasDocument, run: () => workspace.close(activeDocument()) },
-        closeAll: { label: "Close All", enabled: hasDocument, run: () => workspace.closeAll() },
+        closeAll: { label: "Close all", enabled: hasDocument, run: () => workspace.closeAll() },
 
         copy: { label: "Copy", shortcut: isMac ? "⌘C" : "Ctrl+C", enabled: () => hasSelection() || hasImage(), run: copy },
-        copyStructure: { label: "Copy Structure as Text", enabled: () => hasView("structure"), run: copyStructure },
+        copyStructure: { label: "Copy structure as text", enabled: () => hasView("structure"), run: copyStructure },
         selectAll: {
             label: "Select All",
             enabled: () => hasDocument() && !!activeDocument().activeViewer && !!activeDocument().activeViewer.selectAll,
@@ -57,23 +57,23 @@
         viewStructure: viewCommand("structure", "Structure", "2"),
         viewHex: viewCommand("hex", "Hex", "3"),
 
-        zoomIn: { label: "Zoom In", keys: { key: "+" }, enabled: hasImage, run: () => activeImage().zoomIn() },
-        zoomOut: { label: "Zoom Out", keys: { key: "-" }, enabled: hasImage, run: () => activeImage().zoomOut() },
-        zoomActual: { label: "Actual Size", keys: { key: "1" }, enabled: hasImage, run: () => activeImage().zoomToActualSize() },
-        zoomFit: { label: "Fit to Window", keys: { key: "0" }, enabled: hasImage, run: () => activeImage().zoomToFit() },
+        zoomIn: { label: "Zoom in", keys: { key: "+" }, enabled: hasImage, run: () => activeImage().zoomIn() },
+        zoomOut: { label: "Zoom out", keys: { key: "-" }, enabled: hasImage, run: () => activeImage().zoomOut() },
+        zoomActual: { label: "Actual size", keys: { key: "1" }, enabled: hasImage, run: () => activeImage().zoomToActualSize() },
+        zoomFit: { label: "Fit to window", keys: { key: "0" }, enabled: hasImage, run: () => activeImage().zoomToFit() },
 
         // These keys also scroll, so leave them alone when there's nothing else to do.
-        nextPage: { label: "Next Page", keys: { key: "PageDown", name: "Page Down" }, isOptional: true, enabled: hasPages, run: () => showPage(1) },
-        previousPage: { label: "Previous Page", keys: { key: "PageUp", name: "Page Up" }, isOptional: true, enabled: hasPages, run: () => showPage(-1) },
-        firstPage: { label: "First Page", keys: { key: "Home" }, isOptional: true, enabled: hasPages, run: () => showPage(-Infinity) },
-        lastPage: { label: "Last Page", keys: { key: "End" }, isOptional: true, enabled: hasPages, run: () => showPage(Infinity) },
+        nextPage: { label: "Next page", keys: { key: "PageDown", name: "Page Down" }, isOptional: true, enabled: hasPages, run: () => showPage(1) },
+        previousPage: { label: "Previous page", keys: { key: "PageUp", name: "Page Up" }, isOptional: true, enabled: hasPages, run: () => showPage(-1) },
+        firstPage: { label: "First page", keys: { key: "Home" }, isOptional: true, enabled: hasPages, run: () => showPage(-Infinity) },
+        lastPage: { label: "Last page", keys: { key: "End" }, isOptional: true, enabled: hasPages, run: () => showPage(Infinity) },
         play: { label: "Play", keys: { key: "Space", name: "Space" }, isOptional: true, enabled: canPlay, checked: () => canPlay() && !!activeImage().isPlaying, run: () => activeImage().togglePlaying() },
-        smoothing: settingCommand("smoothing", "Smooth Enlarged Images"),
-        wordWrap: settingCommand("wordwrap", "Word Wrap"),
-        statusBar: settingCommand("statusbar", "Status Bar"),
-        themeAuto: themeCommand("auto", "System Theme"),
-        themeLight: themeCommand("light", "Light Theme"),
-        themeDark: themeCommand("dark", "Dark Theme"),
+        smoothing: settingCommand("smoothing", "Smooth enlarged images"),
+        wordWrap: settingCommand("wordwrap", "Word wrap"),
+        statusBar: settingCommand("statusbar", "Status bar"),
+        themeAuto: themeCommand("auto", "System theme"),
+        themeLight: themeCommand("light", "Light theme"),
+        themeDark: themeCommand("dark", "Dark theme"),
         fullScreen: {
             label: "Full Screen",
             enabled: () => document.fullscreenEnabled,
@@ -81,12 +81,12 @@
             run: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
         },
 
-        nextFile: { label: "Next File", keys: { alt: true, key: "PageDown", name: "Page Down" }, enabled: hasDocument, run: () => workspace.activateNext(1) },
-        previousFile: { label: "Previous File", keys: { alt: true, key: "PageUp", name: "Page Up" }, enabled: hasDocument, run: () => workspace.activateNext(-1) },
+        nextFile: { label: "Next file", keys: { alt: true, key: "PageDown", name: "Page Down" }, enabled: hasDocument, run: () => workspace.activateNext(1) },
+        previousFile: { label: "Previous file", keys: { alt: true, key: "PageUp", name: "Page Up" }, enabled: hasDocument, run: () => workspace.activateNext(-1) },
 
-        shortcuts: { label: "Keyboard Shortcuts", run: () => byId("shortcutsDialog").showModal() },
-        formats: { label: "Supported Formats", run: () => byId("formatsDialog").showModal() },
-        about: { label: "About File Viewer", run: () => byId("aboutDialog").showModal() }
+        shortcuts: { label: "Keyboard shortcuts", run: () => byId("shortcutsDialog").showModal() },
+        formats: { label: "Supported formats", run: () => byId("formatsDialog").showModal() },
+        about: { label: "About…", run: () => byId("aboutDialog").showModal() }
     };
 
     for (const id in commands) {

@@ -23,9 +23,9 @@
 <main id="documents" class="documents">
     <div id="welcome" class="welcome">
         <h1>File Viewer</h1>
-        <p>Drop files anywhere in this window to view them and explore their internal structure.</p>
-        <button type="button" id="openButton" class="primary-button">Open files…</button>
-        <p class="welcome-note">Files are processed entirely in your browser. Nothing is uploaded.</p>
+        <p>Drop files into this window to view them and explore their internal structure.</p>
+        <button type="button" id="openButton" class="primary-button">Open file(s)…</button>
+        <p class="welcome-note">Files are processed entirely in your browser, without uploading anything to a server.</p>
     </div>
 </main>
 
@@ -45,7 +45,7 @@
 
 <dialog id="formatsDialog" aria-labelledby="formatsTitle">
     <h2 id="formatsTitle">Supported formats</h2>
-    <p>Files in any other format open in the hex view.</p>
+    <p>If the file format is not recognized, it will open in the hex view.</p>
     <div id="formatsList" class="formats-list" tabindex="0"></div>
     <form method="dialog"><button class="primary-button">Close</button></form>
 </dialog>
@@ -53,7 +53,7 @@
 <dialog id="aboutDialog" aria-labelledby="aboutTitle">
     <h2 id="aboutTitle">File Viewer</h2>
     <p>Views files of all kinds, and shows the structure and metadata inside them.</p>
-    <p>Files are processed entirely in your browser. Nothing is uploaded.</p>
+    <p>Files are processed entirely in your browser, without uploading anything to a server.</p>
     <p>Copyright © 2016+ <a href="https://dmitrybrant.com" target="_blank" rel="noopener">Dmitry Brant</a>.
         <a href="https://github.com/dbrant/fileviewer" target="_blank" rel="noopener">Source code</a> on GitHub.</p>
     <form method="dialog"><button class="primary-button">Close</button></form>
