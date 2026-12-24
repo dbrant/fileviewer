@@ -928,6 +928,18 @@ var FileFormatList = [
         parse: function(reader) { return parseAsf(reader); }
     }),
 
+    new FileFormat({
+        name: "FLV",
+        description: "Flash video.",
+        extensions: [ "flv" ],
+        wikiTitle: "Flash Video",
+        scripts: METADATA_SCRIPTS.concat("codecs/pcm.js", "codecs/mp4Writer.js", "formats/fileMp3.js", "formats/videoStreams.js", "formats/fileMpeg.js", "formats/fileFlv.js"),
+        detect: function(reader) {
+            return reader.length() >= 13 && reader.matches(0, "FLV\x01") && reader.uintBeAt(5) >= 9 && reader.uintBeAt(5) < 256;
+        },
+        parse: function(reader) { return parseFlv(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
