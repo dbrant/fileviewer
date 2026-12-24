@@ -1008,6 +1008,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "Sixel",
+        description: "Graphics for DEC terminals and printers.",
+        extensions: [ "six", "sixel" ],
+        wikiTitle: "Sixel",
+        scripts: [ "formats/fileSixel.js" ],
+        detect: function(reader) {
+            // There can be commands in front of it that change settings of the terminal.
+            return /^(\x1B\[[?\d;]*[a-zA-Z]|\s)*(\x1BP|\x90)[\d;]*q/.test(reader.getAsciiStringAt(0, Math.min(64, reader.length())));
+        },
+        parse: function(reader) { return parseSixel(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
