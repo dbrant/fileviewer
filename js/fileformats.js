@@ -940,6 +940,18 @@ var FileFormatList = [
         parse: function(reader) { return parseFlv(reader); }
     }),
 
+    new FileFormat({
+        name: "DAV",
+        description: "Recording of a Dahua security camera.",
+        extensions: [ "dav" ],
+        wikiTitle: "Dahua Technology",
+        scripts: METADATA_SCRIPTS.concat("codecs/mp4Writer.js", "formats/fileMp3.js", "formats/videoStreams.js", "formats/fileMpeg.js", "formats/fileDav.js"),
+        detect: function(reader) {
+            return reader.length() >= 32 && reader.matches(0, "DHAV") && reader.byteAt(4) >= 0xF0;
+        },
+        parse: function(reader) { return parseDav(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
