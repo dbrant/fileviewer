@@ -841,6 +841,18 @@ var FileFormatList = [
         parse: function(reader) { return parseXpm(reader); }
     }),
 
+    new FileFormat({
+        name: "AU",
+        description: "Sun or NeXT audio.",
+        extensions: [ "au", "snd" ],
+        wikiTitle: "Au file format",
+        scripts: [ "codecs/pcm.js", "formats/fileAu.js" ],
+        detect: function(reader) {
+            return reader.length() >= 24 && (reader.matches(0, ".snd") || reader.matches(0, "dns."));
+        },
+        parse: function(reader) { return parseAu(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",

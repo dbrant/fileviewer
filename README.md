@@ -54,6 +54,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - BPG: images aren't decoded. If the Exif metadata has a thumbnail, that is shown instead.
 - LFP (Lytro): raw pictures are shown as the sensor sees them, through an array of tiny lenses. Turning them into a photo takes calibration data for the specific camera.
 - CUT (Dr. Halo): images are shown in shades of gray, since their colors are in a separate file.
+- AU: sounds that are compressed with G.721, G.722, or G.723 aren't played.
 
 ## How it's organized
 
