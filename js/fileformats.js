@@ -119,6 +119,19 @@ var FileFormatList = [
         parse: function(reader) { return parseGzip(reader); }
     }),
 
+    new FileFormat({
+        name: "Z",
+        description: "File compressed with the Unix command \"compress\".",
+        extensions: [ "z" ],
+        wikiTitle: "Compress (software)",
+        archiveTitle: "Compress (Unix)",
+        scripts: [ "formats/innerFile.js", "formats/fileCompress.js" ],
+        detect: function(reader) {
+            return reader.length() > 4 && reader.matches(0, [ 0x1F, 0x9D ]) && (reader.byteAt(2) & 0x60) === 0 && (reader.byteAt(2) & 0x1F) >= 9 && (reader.byteAt(2) & 0x1F) <= 16;
+        },
+        parse: function(reader) { return parseCompress(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
