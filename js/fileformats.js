@@ -1021,6 +1021,32 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "PIC",
+        description: "Image from PCPaint, Pictor, or Autodesk Animator.",
+        extensions: [ "pic", "clp", "cel", "msk" ],
+        wikiTitle: "PCPaint",
+        archiveTitle: "Pictor PC Paint",
+        scripts: [ "codecs/color.js", "formats/filePic.js" ],
+        detect: function(reader) {
+            if (reader.length() < 64) {
+                return false;
+            }
+            if (reader.matches(0, [ 0x34, 0x12 ])) {
+                // Check the number of bits and planes, and the marker after it.
+                const info = reader.byteAt(10);
+                return [ 1, 2, 4, 8 ].includes(info & 0xF) && info >> 4 < 4 && reader.byteAt(11) === 0xFF && reader.ushortLeAt(13) <= 4;
+            }
+            if (reader.matches(0, [ 0x19, 0x91 ])) {
+                return reader.byteAt(10) === 8 && reader.byteAt(11) === 0 && reader.length() >= 800
+                    && { description: "Autodesk Animator image.", wikiTitle: "Autodesk Animator", archiveTitle: "Autodesk Animator PIC/CEL" };
+            }
+            return reader.matches(4, [ 0x00, 0x95 ]) && [ 1, 8 ].includes(reader.byteAt(18)) && reader.uintLeAt(0) <= reader.length()
+                && { description: "Autodesk Animator Pro image.", wikiTitle: "Autodesk Animator", archiveTitle: "Autodesk Animator PIC/CEL" };
+        },
+        parse: function(reader) { return parsePic(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],

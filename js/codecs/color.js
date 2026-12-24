@@ -7,6 +7,34 @@
 
 // Conversions between color spaces.
 
+// The 16 colors of CGA, EGA, and VGA cards, as red, green, and blue
+const EGA_COLORS = new Uint8Array([
+    0, 0, 0, 0, 0, 170, 0, 170, 0, 0, 170, 170, 170, 0, 0, 170, 0, 170, 170, 85, 0, 170, 170, 170,
+    85, 85, 85, 85, 85, 255, 85, 255, 85, 85, 255, 255, 255, 85, 85, 255, 85, 255, 255, 255, 85, 255, 255, 255
+]);
+
+// Returns the 256 colors that a VGA card starts with, as red, green, and blue.
+function createVgaPalette() {
+    const palette = new Uint8Array(768);
+    palette.set(EGA_COLORS);
+    const scale = (value) => Math.round(value * 255 / 63);
+    [ 0, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63 ].forEach((value, i) => palette.fill(scale(value), 48 + i * 3, 51 + i * 3));
+    // Three levels of brightness, each with three levels of saturation, each with 24 hues that start at blue
+    const ramps = [ [ 0, 16, 31, 47, 63 ], [ 31, 39, 47, 55, 63 ], [ 45, 49, 54, 58, 63 ], [ 0, 7, 14, 21, 28 ], [ 14, 17, 21, 24, 28 ], [ 20, 22, 24, 26, 28 ],
+        [ 0, 4, 8, 12, 16 ], [ 8, 10, 12, 14, 16 ], [ 11, 12, 13, 15, 16 ] ];
+    // One component changes at a time, while the other two stay at their limits.
+    const steps = [ [ 0, 0, 1 ], [ 2, 1, 0 ], [ 1, 0, 1 ], [ 0, 1, 0 ], [ 2, 0, 1 ], [ 1, 1, 0 ] ];
+    ramps.forEach((ramp, i) => {
+        const color = [ 0, 0, 4 ];
+        for (let hue = 0; hue < 24; hue++) {
+            palette.set(color.map((level) => scale(ramp[level])), 96 + (i * 24 + hue) * 3);
+            const [ component, , isRising ] = steps[hue >> 2];
+            color[component] += isRising ? 1 : -1;
+        }
+    });
+    return palette;
+}
+
 // Encodes a value in linear light, nominally from 0 to 1, as an 8-bit sRGB value.
 function linearToSrgbByte(v) {
     // This form of the comparison also catches NaN.
