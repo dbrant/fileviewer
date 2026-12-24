@@ -942,6 +942,21 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "AC-3",
+        description: "Dolby Digital audio.",
+        extensions: [ "ac3", "eac3", "ec3" ],
+        wikiTitle: "Dolby Digital",
+        archiveTitle: "AC-3",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/videoStreams.js", "formats/fileMpeg.js", "formats/fileAac.js"),
+        native: "audio",
+        mimeType: "audio/ac3",
+        detect: function(reader) {
+            return reader.length() >= 16 && reader.matches(0, [ 0x0B, 0x77 ]) && reader.byteAt(5) >> 3 <= 16;
+        },
+        parse: function(reader) { return parseAc3(reader); }
+    }),
+
+    new FileFormat({
         name: "MP3",
         description: "MPEG-1 or MPEG-2 Audio Layer III.",
         extensions: [ "mp3", "mp2", "mp1", "mpga" ],

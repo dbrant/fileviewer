@@ -56,6 +56,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - CUT (Dr. Halo): images are shown in shades of gray, since their colors are in a separate file.
 - AU: sounds that are compressed with G.721, G.722, or G.723 aren't played.
 - CAF: only uncompressed and Apple Lossless audio is played.
+- AC-3 and OptimFROG: played only if the browser supports the format, which most don't.
 
 ## How it's organized
 
