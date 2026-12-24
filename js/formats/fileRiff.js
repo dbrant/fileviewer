@@ -178,7 +178,10 @@ class RiffParser {
             case "data":
                 this.dataSize = size;
                 if (this.type === "RMID") {
-                    node.add("Format", "MIDI");
+                    loadFormatScripts("MIDI");
+                    const music = reader.subReader(start, size);
+                    node.addResult(parseMidi(music));
+                    reader.setContent(music.content);
                 }
                 break;
             case "cue ":

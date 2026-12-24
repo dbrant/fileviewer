@@ -889,6 +889,19 @@ var FileFormatList = [
         parse: function(reader) { return parseCaf(reader); }
     }),
 
+    new FileFormat({
+        name: "MIDI",
+        description: "Notes and other events for musical instruments.",
+        extensions: [ "mid", "midi", "kar" ],
+        wikiTitle: "MIDI",
+        archiveTitle: "MIDI",
+        scripts: [ "codecs/pcm.js", "formats/tiff.js", "formats/midiSynth.js", "formats/fileMidi.js" ],
+        detect: function(reader) {
+            return reader.length() >= 14 && reader.matches(0, "MThd") && reader.uintBeAt(4) >= 6;
+        },
+        parse: function(reader) { return parseMidi(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
