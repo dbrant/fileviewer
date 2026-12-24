@@ -915,6 +915,19 @@ var FileFormatList = [
         parse: function(reader) { return parseRm(reader); }
     }),
 
+    new FileFormat({
+        name: "ASF",
+        description: "Windows Media audio or video.",
+        extensions: [ "asf", "wmv", "wma" ],
+        wikiTitle: "Advanced Systems Format",
+        archiveTitle: "ASF",
+        scripts: METADATA_SCRIPTS.concat("formats/fileMp3.js", "formats/fileRiff.js", "formats/fileAsf.js"),
+        detect: function(reader) {
+            return reader.matches(0, [ 0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C ]);
+        },
+        parse: function(reader) { return parseAsf(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
