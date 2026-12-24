@@ -866,6 +866,17 @@ var FileFormatList = [
         parse: function(reader) { return parseVoc(reader); }
     }),
 
+    new FileFormat({
+        name: "QOA",
+        description: "Quite OK Audio format.",
+        extensions: [ "qoa" ],
+        scripts: [ "codecs/pcm.js", "formats/fileQoa.js" ],
+        detect: function(reader) {
+            return reader.length() >= 16 && reader.matches(0, "qoaf");
+        },
+        parse: function(reader) { return parseQoa(reader); }
+    }),
+
     // This comes before MP3, because it can start with the same kind of tag.
     new FileFormat({
         name: "FLAC",
