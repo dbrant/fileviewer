@@ -67,8 +67,9 @@ function loadFormatScripts(formatName) {
 async function loadScripts(names) {
     if (names.length > 0) {
         // On its own, importScripts() requests each script only after it has received the previous one.
-        // This puts them in the browser's cache. It doesn't matter if that fails.
-        await Promise.allSettled(names.map(async (name) => (await fetch(name)).arrayBuffer()));
+        // This puts them in the browser's cache, and makes sure that they are current, which reloading
+        // the page doesn't do for the scripts of workers. It doesn't matter if that fails.
+        await Promise.allSettled(names.map(async (name) => (await fetch(name, { cache: "no-cache" })).arrayBuffer()));
         runScripts(names);
     }
 }

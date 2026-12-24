@@ -5,6 +5,12 @@
  Licensed under the MIT License. See the LICENSE file for the full text.
  */
 
+// Reloading the page doesn't update the scripts that workers start with if the browser has them in
+// its cache, so update them here. It doesn't matter if that fails.
+[ "fileWorker.js", "datareader.js", "formatting.js", "fileformats.js" ].forEach((name) => {
+    fetch("js/" + name, { cache: "no-cache" }).then((response) => response.arrayBuffer()).catch(() => {});
+});
+
 // Detects, parses, and decodes a file in a background worker (js/fileWorker.js), so that the page
 // stays responsive. All functions that return a promise reject if the client is closed.
 class FileWorkerClient {
