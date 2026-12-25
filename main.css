@@ -573,6 +573,25 @@ ul.notice {
 }
 
 
+/* 3D model viewer */
+
+.model-viewer {
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+}
+
+.model-viewer.dragging {
+    cursor: grabbing;
+}
+
+.model-viewer canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+
 /* Media viewer */
 
 .media-viewer {

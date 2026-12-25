@@ -46,6 +46,11 @@ function packContent(content, transfer) {
         }
     }
     result.hasDurations = !!content.getDuration;
+    if (content.type === "model") {
+        // Models can be large, so their arrays are moved. Parts can share them.
+        const buffers = new Set(content.parts.flatMap((part) => Object.values(part)).filter((value) => ArrayBuffer.isView(value)).map((value) => value.buffer));
+        transfer.push(...buffers);
+    }
     return result;
 }
 

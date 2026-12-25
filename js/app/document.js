@@ -22,6 +22,7 @@ const ContentViewers = {
     image: ImageViewer,
     text: TextViewer,
     table: TableViewer,
+    model: ModelViewer,
     audio: MediaViewer,
     video: MediaViewer
 };
