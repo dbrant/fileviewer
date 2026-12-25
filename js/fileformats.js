@@ -496,6 +496,16 @@ var FileFormatList = [
         parse: function(reader) { return parseVdb(reader); }
     }),
 
+    new FileFormat({
+        name: "CLIP",
+        description: "Clip Studio Paint drawing.",
+        extensions: [ "clip" ],
+        wikiTitle: "Clip Studio Paint",
+        scripts: [ "formats/innerFile.js", "formats/fileSqlite.js", "formats/fileClip.js" ],
+        detect: function(reader) { return reader.matches(0, "CSFCHUNK"); },
+        parse: function(reader) { return parseClip(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

@@ -77,6 +77,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - Blender: modifiers, curves, and most kinds of materials.
 - Maya scenes: only polygon meshes that are stored in the file, and surfaces of the text form. Materials aren't shown.
 - OpenVDB: values of the voxels. Only the surface around the active voxels is shown.
+- Clip Studio Paint: pixels of the layers. The file's own picture of the whole drawing is shown.
 
 ## How it's organized
 
