@@ -723,6 +723,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "CRN",
+        description: "Texture of the Crunch library.",
+        extensions: [ "crn" ],
+        archiveTitle: "Crunch",
+        scripts: [ "codecs/color.js", "codecs/textures.js", "formats/fileCrn.js" ],
+        detect: function(reader) {
+            // The size of the header depends on the number of levels.
+            return reader.matches(0, "Hx") && reader.byteAt(16) > 0 && reader.byteAt(16) <= 16 && reader.ushortBeAt(2) === 70 + reader.byteAt(16) * 4;
+        },
+        parse: function(reader) { return parseCrn(reader); }
+    }),
+
+    new FileFormat({
         name: "MNG",
         description: "Animation of PNG and JPEG images.",
         extensions: [ "mng" ],
