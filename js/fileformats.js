@@ -1523,6 +1523,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "Ami Pro",
+        description: "Ami Pro document.",
+        extensions: [ "sam" ],
+        wikiTitle: "Lotus Word Pro",
+        archiveTitle: "Ami Pro",
+        scripts: [ "formats/innerFile.js", ...METADATA_SCRIPTS, "formats/fileSam.js" ],
+        detect: function(reader) {
+            return /^\[ver\]\r?\n\t\d+\r?\n\[sty\]/.test(reader.getAsciiStringAt(0, Math.min(reader.length(), 64)));
+        },
+        parse: function(reader) { return parseSam(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
