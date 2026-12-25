@@ -517,6 +517,16 @@ var FileFormatList = [
         parse: function(reader) { return parseSkp(reader); }
     }),
 
+    new FileFormat({
+        name: "ZTL",
+        description: "ZBrush tool.",
+        extensions: [ "ztl" ],
+        wikiTitle: "ZBrush",
+        scripts: [ "formats/fileZtl.js" ],
+        detect: function(reader) { return reader.matches(0, "ZBrush File") && reader.matches(48, "ZBM"); },
+        parse: function(reader) { return parseZtl(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
