@@ -76,6 +76,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - DirectX models (X), LightWave models (LWO): textures, which are in other files, and animations.
 - Blender: modifiers, curves, and most kinds of materials.
 - Maya scenes: only polygon meshes that are stored in the file, and surfaces of the text form. Materials aren't shown.
+- OpenVDB: values of the voxels. Only the surface around the active voxels is shown.
 
 ## How it's organized
 

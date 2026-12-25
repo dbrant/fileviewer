@@ -486,6 +486,16 @@ var FileFormatList = [
         parse: function(reader) { return parseMaya(reader); }
     }),
 
+    new FileFormat({
+        name: "VDB",
+        description: "OpenVDB volume.",
+        extensions: [ "vdb" ],
+        wikiTitle: "OpenVDB",
+        scripts: METADATA_SCRIPTS.concat("codecs/models.js", "formats/fileVdb.js"),
+        detect: function(reader) { return reader.matches(0, " BDV\0\0\0\0"); },
+        parse: function(reader) { return parseVdb(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
