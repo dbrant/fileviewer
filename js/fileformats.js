@@ -396,6 +396,17 @@ var FileFormatList = [
         parse: function(reader) { return parseStl(reader); }
     }),
 
+    new FileFormat({
+        name: "PLY",
+        description: "3D model or point cloud (Polygon File Format).",
+        extensions: [ "ply" ],
+        wikiTitle: "PLY (file format)",
+        archiveTitle: "PLY",
+        scripts: [ "formats/tiff.js", "codecs/models.js", "formats/filePly.js" ],
+        detect: function(reader) { return /^ply\s+(comment|format|obj_info)\b/.test(reader.getStringAt(0, 20, "latin1")); },
+        parse: function(reader) { return parsePly(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

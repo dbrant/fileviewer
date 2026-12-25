@@ -70,7 +70,7 @@ void main() {
         n = normalize(n);
         // Both sides of a surface are visible.
         n = dot(n, normalize(viewPosition)) > 0.0 ? -n : n;
-        float light = 0.3 + 0.6 * max(0.0, dot(n, normalize(vec3(-0.35, 0.55, 0.75)))) + 0.15 * max(0.0, dot(n, normalize(vec3(0.7, -0.2, 0.4))));
+        float light = 0.38 + 0.58 * max(0.0, dot(n, normalize(vec3(-0.35, 0.55, 0.75)))) + 0.15 * max(0.0, dot(n, normalize(vec3(0.7, -0.2, 0.4))));
         color.rgb *= light;
     }
     result = vec4(color.rgb * color.a, color.a);
@@ -146,7 +146,7 @@ const ModelRenderer = {
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
         }
         const color = part.color ? part.color.concat(1).slice(0, 4) : colors || texture ? [ 1, 1, 1, 1 ] : MODEL_COLOR;
-        return { vertexArray, buffers, texture, color, mode: { lines: gl.LINES, points: gl.POINTS }[mode] || gl.TRIANGLES, hasIndices: !!indices, hasNormals: !!normals, count: indices ? indices.length : positions.length / 3, isTransparent: color[3] < 1 };
+        return { vertexArray, buffers, texture, color, mode: { lines: gl.LINES, points: gl.POINTS, triangles: gl.TRIANGLES }[mode || "triangles"], hasIndices: !!indices, hasNormals: !!normals, count: indices ? indices.length : positions.length / 3, isTransparent: color[3] < 1 };
     },
 
     deletePart({ vertexArray, buffers, texture }) {
