@@ -473,6 +473,19 @@ var FileFormatList = [
         parse: function(reader) { return parseLwo(reader); }
     }),
 
+    new FileFormat({
+        name: "Maya",
+        description: "Autodesk Maya 3D scene.",
+        extensions: [ "ma", "mb" ],
+        wikiTitle: "Autodesk Maya",
+        archiveTitle: "Maya scene",
+        scripts: METADATA_SCRIPTS.concat("codecs/models.js", "formats/fileMaya.js"),
+        detect: function(reader) {
+            return /^\/\/Maya ASCII/.test(reader.getStringAt(0, 20, "latin1")) || (reader.matches(0, "FOR4") && reader.matches(8, "Maya")) || (reader.matches(0, "FOR8") && reader.matches(16, "Maya"));
+        },
+        parse: function(reader) { return parseMaya(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
