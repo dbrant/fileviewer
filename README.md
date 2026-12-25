@@ -80,6 +80,10 @@ Images are decoded by the browser if it supports the format, and by our own code
 - Clip Studio Paint: pixels of the layers. The file's own picture of the whole drawing is shown.
 - SketchUp: models of versions other than 5 to 8, and models with texts or dimensions. Only their pictures are shown.
 - ZBrush: the 3D model. Only its thumbnail is shown.
+- EMF: drawings that are only in the newer form (EMF+).
+- Outlook files (PST): messages that have only an RTF text show no text.
+- Berkeley DB: only tables that are B-trees.
+- SQL Server databases (MDF), Armory wallets, and registration memories of Yamaha keyboards (RGT): only their structure is shown.
 - DWG: rendering. Only the preview of a drawing is shown, together with its properties and the types of its objects (R13 to 2000).
 
 ## How it's organized
