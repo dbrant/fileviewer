@@ -619,6 +619,9 @@ var FileFormatList = [
                 // Text files can also start with these words.
                 return reader.uintBeAt(4) <= reader.length() && /^[A-Z0-9 ]{4}$/.test(reader.getAsciiStringAt(8, 4));
             }
+            if (reader.matches(0, "FCY!") && reader.matches(8, "ILBM")) {
+                return { name: "FCY", description: "Collection of Amiga images.", extensions: [ "fcy" ], wikiTitle: "ILBM" };
+            }
             if (!reader.matches(0, "FORM")) {
                 return false;
             }

@@ -34,7 +34,8 @@ const IFF_TEXT_CHUNKS = [ "NAME", "AUTH", "ANNO", "(c) ", "TEXT", "CHRS", "CNAM"
 
 const IFF_IMAGE_TYPES = [ "ILBM", "PBM ", "ACBM", "DEEP", "TVPP", "RGBN", "RGB8" ];
 const IFF_AUDIO_TYPES = [ "AIFF", "AIFC" ];
-const IFF_CONTAINERS = [ "FORM", "LIST", "CAT ", "PROP" ];
+// The last one is like FORM. Files of this type are collections of images.
+const IFF_CONTAINERS = [ "FORM", "LIST", "CAT ", "PROP", "FCY!" ];
 
 const IFF_MAX_DEPTH = 10;
 const IFF_MAX_CHUNKS = 100000;
@@ -93,6 +94,7 @@ class IffParser {
         this.images = [];
         this.chunkCount = 0;
         this.type = "";
+        this.isCollection = reader.matches(0, "FCY!");
     }
 
     /*
@@ -106,7 +108,7 @@ class IffParser {
             const id = reader.getAsciiStringAt(position, 4), size = reader.uintBeAt(position + 4);
             const isLeftover = formEnd !== undefined && position >= formEnd;
             // The sizes in some files don't include all chunks, but other files have unrelated data at the end.
-            if (!iffIsChunkId(id) || (isLeftover && position + 8 + size > end)) {
+            if (!iffIsChunkId(id) || ((isLeftover || (this.isCollection && depth === 0 && position > 0)) && position + 8 + size > end)) {
                 if (isLeftover || (depth === 0 && position > 0)) {
                     break;
                 }
@@ -183,7 +185,8 @@ class IffParser {
         if (depth >= IFF_MAX_DEPTH) {
             return;
         }
-        const form = { type: id === "FORM" || id === "PROP" ? type : "", properties: { ...parentForm.properties }, chunks: new Map(id === "FORM" ? parentForm.properties[type] : []) };
+        const isForm = id === "FORM" || id === "FCY!";
+        const form = { type: isForm || id === "PROP" ? type : "", properties: { ...parentForm.properties }, chunks: new Map(isForm ? parentForm.properties[type] : []) };
         let end = start + size, formEnd;
         if (depth === 0 && end < reader.length() && !IFF_CONTAINERS.some((container) => reader.matches(end, container))) {
             formEnd = end;
