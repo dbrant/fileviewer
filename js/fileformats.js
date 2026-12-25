@@ -825,6 +825,16 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "411",
+        description: "Thumbnail of a Sony Mavica camera.",
+        extensions: [ "411" ],
+        useExtension: true,
+        wikiTitle: "Mavica",
+        scripts: [ "formats/fileMavica.js" ],
+        parse: function(reader) { return parseMavica(reader); }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],
