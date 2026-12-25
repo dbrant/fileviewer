@@ -146,7 +146,7 @@ class PreviewFinder {
 }
 
 // Encodes pixels as a BMP file, since that's the only format that can be written without waiting.
-function encodeBmp(imageData) {
+function encodeBmpBytes(imageData) {
     const { width, height, data } = imageData;
     const headerSize = 14 + 108;
     const view = new DataView(new ArrayBuffer(headerSize + width * height * 4));
@@ -163,7 +163,11 @@ function encodeBmp(imageData) {
     [ 0xFF, 0xFF00, 0xFF0000, 0xFF000000 ].forEach((mask, i) => view.setUint32(54 + i * 4, mask, true));
     view.setUint32(70, 0x73524742, true);
     new Uint8Array(view.buffer, headerSize).set(data);
-    return new Blob([ view.buffer ], { type: "image/bmp" });
+    return new Uint8Array(view.buffer);
+}
+
+function encodeBmp(imageData) {
+    return new Blob([ encodeBmpBytes(imageData) ], { type: "image/bmp" });
 }
 
 // Adds a picture that was decoded into pixels.

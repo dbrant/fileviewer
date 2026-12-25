@@ -772,6 +772,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "EMF",
+        description: "Enhanced Metafile of Windows.",
+        extensions: [ "emf" ],
+        wikiTitle: "Windows Metafile",
+        archiveTitle: "Enhanced Metafile",
+        scripts: [ "formats/metadata.js", "formats/wmfPlayer.js", "formats/fileWmf.js", "formats/emfPlayer.js", "formats/fileEmf.js" ],
+        detect: function(reader) {
+            return reader.length() >= 88 && reader.uintLeAt(0) === 1 && reader.matches(40, " EMF");
+        },
+        parse: function(reader) { return parseEmf(reader); }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],
