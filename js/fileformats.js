@@ -1508,6 +1508,21 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "DOC",
+        description: "Microsoft Word for Windows document.",
+        extensions: [ "doc", "dot" ],
+        wikiTitle: "Doc (computing)",
+        archiveTitle: "DOC",
+        scripts: [ "formats/fileWord2.js" ],
+        detect: function(reader) {
+            // Later versions are inside OLE files.
+            return reader.length() >= 384 && (reader.matches(0, [ 0xDB, 0xA5 ]) || reader.matches(0, [ 0x9B, 0xA5 ])) && reader.ushortLeAt(2) >= 33 && reader.ushortLeAt(2) <= 100
+                && reader.uintLeAt(24) >= 256 && reader.uintLeAt(24) <= reader.uintLeAt(28) && reader.uintLeAt(28) <= reader.length();
+        },
+        parse: function(reader) { return parseWord2(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
