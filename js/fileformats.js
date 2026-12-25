@@ -1,5 +1,5 @@
 /*
- Copyright (c) 2016 Dmitry Brant.
+ Copyright (c) 2016+ Dmitry Brant.
  https://dmitrybrant.com
 
  Licensed under the MIT License. See the LICENSE file for the full text.
@@ -153,7 +153,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "ACE",
-        description: "WinAce archive of files.",
+        description: "WinAce archive.",
         extensions: [ "ace" ],
         wikiTitle: "ACE (compressed file format)",
         archiveTitle: "ACE",
@@ -166,7 +166,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "StuffIt",
-        description: "Macintosh archive of files.",
+        description: "Macintosh archive.",
         extensions: [ "sit" ],
         wikiTitle: "StuffIt",
         archiveTitle: "StuffIt",
@@ -179,7 +179,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "FAT",
-        description: "Image of a disk with a FAT file system.",
+        description: "Disk image with a FAT file system.",
         extensions: [ "img", "ima", "flp", "vfd" ],
         wikiTitle: "File Allocation Table",
         archiveTitle: "FAT",
@@ -198,7 +198,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "QIC",
-        description: "Contents of a QIC-40 or QIC-80 backup tape.",
+        description: "QIC-40 or QIC-80 backup archive.",
         extensions: [ "bin", "qic" ],
         wikiTitle: "Quarter-inch cartridge",
         archiveTitle: "QIC",
@@ -315,7 +315,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "FIT",
-        description: "Data of a sports device.",
+        description: "Sports device workout data.",
         extensions: [ "fit" ],
         wikiTitle: "FIT (file format)",
         scripts: [ "formats/trackMap.js", "formats/fileFit.js" ],
@@ -358,7 +358,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "RGT",
-        description: "Registration memory of a Yamaha keyboard.",
+        description: "Yamaha keyboard registration data.",
         extensions: [ "rgt" ],
         wikiTitle: "Yamaha Corporation",
         scripts: [ "formats/tiff.js", "formats/fileRgt.js" ],
@@ -370,7 +370,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "Thumbcache",
-        description: "Thumbnail cache of Windows Explorer.",
+        description: "Windows Explorer thumbnail cache.",
         extensions: [ "db" ],
         wikiTitle: "Windows thumbnail cache",
         archiveTitle: "Windows thumbnail cache",
@@ -383,7 +383,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "STL",
-        description: "3D model for printing or CAD.",
+        description: "Stereolithography 3D model.",
         extensions: [ "stl" ],
         wikiTitle: "STL (file format)",
         archiveTitle: "STL",
@@ -398,7 +398,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "PLY",
-        description: "3D model or point cloud (Polygon File Format).",
+        description: "Polygon File Format 3D model.",
         extensions: [ "ply" ],
         wikiTitle: "PLY (file format)",
         archiveTitle: "PLY",
@@ -424,7 +424,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "glTF",
-        description: "3D model for the web.",
+        description: "GL Transmission Format 3D model.",
         extensions: [ "glb", "gltf" ],
         wikiTitle: "glTF",
         archiveTitle: "GlTF",
@@ -441,7 +441,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "FBX",
-        description: "3D model for exchange between programs.",
+        description: "Filmbox 3D model.",
         extensions: [ "fbx" ],
         wikiTitle: "FBX",
         archiveTitle: "FBX",
@@ -542,7 +542,7 @@ var FileFormatList = [
     // needs to come first.
     new FileFormat({
         name: "TAR",
-        description: "Unix archive of files (tape archive).",
+        description: "Unix tar archive.",
         extensions: [ "tar", "ova" ],
         useExtension: true,
         wikiTitle: "Tar (computing)",
@@ -553,7 +553,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "DICOM",
-        description: "DICOM (Digital Imaging and Communications in Medicine) image.",
+        description: "Digital Imaging and Communications in Medicine.",
         extensions: [ "dcm", "dicom" ],
         wikiTitle: "DICOM",
         scripts: [ "codecs/compression.js", "codecs/jpeg.js", "codecs/jpegls.js", "codecs/jpeg2000.js", "formats/dicomTags.js", "formats/fileDicom.js" ],
@@ -768,7 +768,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "JPEG 2000",
-        description: "Successor to JPEG, used in digital cinema, archives, and medicine.",
+        description: "Successor to JPEG.",
         extensions: [ "jp2", "j2k", "j2c", "jpc", "jpf", "jpx" ],
         wikiTitle: "JPEG 2000",
         scripts: METADATA_SCRIPTS.concat("codecs/jpeg2000.js", "formats/fileJp2.js"),
@@ -840,7 +840,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "FITS",
-        description: "Flexible Image Transport System, used in astronomy.",
+        description: "Flexible Image Transport System.",
         extensions: [ "fits", "fit", "fts", "fz" ],
         wikiTitle: "FITS",
         scripts: METADATA_SCRIPTS.concat("formats/fitsCompression.js", "formats/fileFits.js"),
@@ -852,7 +852,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "SER",
-        description: "Lucam Recorder video, used in astronomy.",
+        description: "Lucam Recorder video.",
         extensions: [ "ser" ],
         scripts: [ "codecs/demosaic.js", "formats/fileSer.js" ],
         detect: function(reader) {
@@ -1054,7 +1054,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "SWF",
-        description: "Flash movie.",
+        description: "Flash animation.",
         extensions: [ "swf" ],
         wikiTitle: "SWF",
         archiveTitle: "SWF",
@@ -1590,7 +1590,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "APE",
-        description: "Monkey's Audio, a lossless format.",
+        description: "Monkey's Audio.",
         extensions: [ "ape", "apl" ],
         wikiTitle: "Monkey's Audio",
         archiveTitle: "Monkey's Audio",
@@ -1603,7 +1603,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "OFR",
-        description: "OptimFROG audio, a lossless format.",
+        description: "OptimFROG audio.",
         extensions: [ "ofr", "ofs" ],
         wikiTitle: "OptimFROG",
         archiveTitle: "OptimFROG",
@@ -1631,7 +1631,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "3MF",
-        description: "3D model for printing (3D Manufacturing Format).",
+        description: "3D Manufacturing Format.",
         extensions: [ "3mf" ],
         wikiTitle: "3D Manufacturing Format",
         archiveTitle: "3MF",
@@ -1849,7 +1849,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "AMF",
-        description: "3D model for printing (Additive Manufacturing File).",
+        description: "Additive Manufacturing File.",
         extensions: [ "amf" ],
         wikiTitle: "Additive manufacturing file format",
         archiveTitle: "AMF",
@@ -1917,7 +1917,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "RSB",
-        description: "Red Storm texture, used in games such as Rainbow Six.",
+        description: "Red Storm texture.",
         extensions: [ "rsb" ],
         wikiTitle: "Red Storm Entertainment",
         scripts: [ "formats/fileRsb.js" ],
@@ -1939,7 +1939,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "BSAVE",
-        description: "Memory or image that was saved by a BASIC program.",
+        description: "Memory or image saved by a BASIC program.",
         extensions: [ "bsv", "bas" ],
         wikiTitle: "BSAVE (bitmap format)",
         archiveTitle: "BSAVE",
