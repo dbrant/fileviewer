@@ -785,6 +785,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "EXR",
+        description: "OpenEXR image.",
+        extensions: [ "exr" ],
+        wikiTitle: "OpenEXR",
+        archiveTitle: "OpenEXR",
+        scripts: [ "codecs/compression.js", "formats/tiff.js", "formats/metadata.js", "formats/fileExr.js" ],
+        detect: function(reader) {
+            return reader.length() >= 16 && reader.matches(0, [ 0x76, 0x2F, 0x31, 0x01 ]);
+        },
+        parse: function(reader) { return parseExr(reader); }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],
