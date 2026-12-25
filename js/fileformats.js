@@ -270,6 +270,19 @@ var FileFormatList = [
         parse: function(reader) { return parseBerkeleyDb(reader); }
     }),
 
+    new FileFormat({
+        name: "MDF",
+        description: "Microsoft SQL Server database.",
+        extensions: [ "mdf", "ndf" ],
+        wikiTitle: "Microsoft SQL Server",
+        scripts: [ "formats/fileMdf.js" ],
+        detect: function(reader) {
+            // The first page is a file header, and is followed by pages for free space and allocation.
+            return reader.length() >= 81920 && reader.length() % 8192 === 0 && reader.matches(0, [ 1, 15 ]) && reader.matches(8192, [ 1, 11 ]) && reader.matches(16384, [ 1, 8 ]);
+        },
+        parse: function(reader) { return parseMdf(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
