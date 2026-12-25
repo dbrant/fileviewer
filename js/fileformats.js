@@ -217,6 +217,18 @@ var FileFormatList = [
         parse: function(reader) { return parseSqlite(reader); }
     }),
 
+    new FileFormat({
+        name: "ADT",
+        description: "Table of an Advantage database.",
+        extensions: [ "adt" ],
+        wikiTitle: "Advantage Database Server",
+        scripts: [ "formats/fileAdt.js" ],
+        detect: function(reader) {
+            return reader.length() >= 400 && reader.matches(0, "Advantage Table\0");
+        },
+        parse: function(reader) { return parseAdt(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
