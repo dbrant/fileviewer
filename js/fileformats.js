@@ -363,6 +363,19 @@ var FileFormatList = [
         parse: function(reader) { return parseRgt(reader); }
     }),
 
+    new FileFormat({
+        name: "Thumbcache",
+        description: "Thumbnail cache of Windows Explorer.",
+        extensions: [ "db" ],
+        wikiTitle: "Windows thumbnail cache",
+        archiveTitle: "Windows thumbnail cache",
+        scripts: METADATA_SCRIPTS.concat("formats/fileThumbcache.js"),
+        detect: function(reader) {
+            return reader.matches(0, "CMMM") && reader.uintLeAt(4) < 0x100;
+        },
+        parse: function(reader) { return parseThumbcache(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
