@@ -1405,6 +1405,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "ICS",
+        description: "Calendar (iCalendar).",
+        extensions: [ "ics", "vcs" ],
+        wikiTitle: "ICalendar",
+        archiveTitle: "ICalendar",
+        scripts: [ "formats/tiff.js", "formats/fileCalendar.js" ],
+        detect: function(reader) {
+            return /^(\xEF\xBB\xBF)?\s*BEGIN:(VCALENDAR|VCARD)\s/i.test(reader.getAsciiStringAt(0, Math.min(reader.length(), 256)));
+        },
+        parse: function(reader) { return parseCalendar(reader); }
+    }),
+
+    new FileFormat({
         name: "SVG",
         description: "Scalable Vector Graphics.",
         extensions: [ "svg" ],
