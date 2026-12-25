@@ -1,4 +1,4 @@
-:root {
+﻿:root {
     color-scheme: light dark;
 
     --bg-chrome: light-dark(#e6e5de, #232623);
@@ -803,7 +803,7 @@ dialog form {
 
 .formats-list div {
     display: grid;
-    grid-template-columns: 64px 1fr;
+    grid-template-columns: 100px 1fr;
     padding: 3px 0;
 }
 
