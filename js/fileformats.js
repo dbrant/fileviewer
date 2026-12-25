@@ -256,6 +256,20 @@ var FileFormatList = [
         parse: function(reader) { return parseMdb(reader); }
     }),
 
+    new FileFormat({
+        name: "BDB",
+        description: "Berkeley DB database.",
+        extensions: [ "db", "dat" ],
+        wikiTitle: "Berkeley DB",
+        archiveTitle: "Berkeley DB",
+        scripts: [ "formats/tiff.js", "formats/fileBerkeleyDb.js" ],
+        detect: function(reader) {
+            const magics = [ 0x053162, 0x061561, 0x042253 ];
+            return reader.length() >= 512 && (magics.includes(reader.uintLeAt(12)) || magics.includes(reader.uintBeAt(12)));
+        },
+        parse: function(reader) { return parseBerkeleyDb(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
