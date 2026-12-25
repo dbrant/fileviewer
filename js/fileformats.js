@@ -407,6 +407,21 @@ var FileFormatList = [
         parse: function(reader) { return parsePly(reader); }
     }),
 
+    new FileFormat({
+        name: "OBJ",
+        description: "Wavefront 3D model.",
+        extensions: [ "obj" ],
+        wikiTitle: "Wavefront .obj file",
+        archiveTitle: "Wavefront OBJ",
+        scripts: [ "formats/tiff.js", "codecs/models.js", "formats/fileObj.js" ],
+        detect: function(reader) {
+            // There can be long comments at the start.
+            const text = reader.getStringAt(0, 8192, "latin1");
+            return /^v[ \t]+-?[\d.][\d.eE+-]*[ \t]+-?[\d.][\d.eE+-]*[ \t]+-?[\d.]/m.test(text) && /^\s*(#[^\r\n]*[\r\n\s]+|(mtllib|usemtl|o|g|s)[ \t][^\r\n]*[\r\n\s]+)*v[ \t]/.test(text);
+        },
+        parse: function(reader) { return parseObj(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

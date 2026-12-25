@@ -70,6 +70,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - TTF, OTF, WOFF: variations of fonts, and glyphs in color.
 - PS, EPS: fonts that aren't in the file are replaced by similar ones, and some kinds of color gradients.
 - SWF: programs inside movies, sounds, videos, and filters.
+- OBJ: colors and textures aren't shown, because they are in other files.
 
 ## How it's organized
 
