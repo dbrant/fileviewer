@@ -1574,6 +1574,17 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "Android thumbnails",
+        description: "Thumbnail cache of the gallery of Android.",
+        extensions: [ "thumbdata", "0", "1" ],
+        scripts: METADATA_SCRIPTS.concat("formats/fileAndroidThumbs.js"),
+        detect: function(reader) {
+            return reader.matches(0, [ 0x10, 0x85, 0x24, 0xBD ]) || looksLikeAndroidThumbnails(reader);
+        },
+        parse: function(reader) { return parseAndroidThumbnails(reader); }
+    }),
+
+    new FileFormat({
         name: "SVG",
         description: "Scalable Vector Graphics.",
         extensions: [ "svg" ],
@@ -1849,6 +1860,22 @@ function looksLikeOldDicom(reader) {
         const length = reader.uintAt(4, little);
         return length < 128 && (element !== 0 || length === 4) && reader.ushortAt(8 + length, little) === group;
     });
+}
+
+// Android stores an image in each block of 10000 bytes, after a few fields. The first blocks can be empty.
+function looksLikeAndroidThumbnails(reader) {
+    if (reader.length() < 256 || (reader.byteAt(0) !== 0 && reader.byteAt(0) !== 1)) {
+        return false;
+    }
+    var position = 0;
+    while (position + 10000 < reader.length() && position < 1e8 && reader.uintBeAt(position) === 0) {
+        position += 10000;
+    }
+    return isAndroidThumbnailAt(reader, position);
+}
+
+function isAndroidThumbnailAt(reader, position) {
+    return reader.byteAt(position) === 1 && reader.uintBeAt(position + 9) < 10000 && reader.matches(position + 13, [ 0xFF, 0xD8, 0xFF ]);
 }
 
 function looksLikeText(reader) {
