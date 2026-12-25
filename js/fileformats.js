@@ -229,6 +229,19 @@ var FileFormatList = [
         parse: function(reader) { return parseAdt(reader); }
     }),
 
+    new FileFormat({
+        name: "SAV",
+        description: "SPSS data.",
+        extensions: [ "sav", "zsav" ],
+        wikiTitle: "SPSS",
+        archiveTitle: "SPSS",
+        scripts: [ "codecs/compression.js", "formats/tiff.js", "formats/fileSav.js" ],
+        detect: function(reader) {
+            return reader.length() >= 184 && (reader.matches(0, "$FL2") || reader.matches(0, "$FL3"));
+        },
+        parse: function(reader) { return parseSav(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
