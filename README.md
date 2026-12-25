@@ -68,6 +68,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - INDD (InDesign): only the metadata and the previews of the pages that are in it are shown, because the format isn't public.
 - DjVu: layers that are compressed as a fax, JPEG, or JPEG 2000, which are rare.
 - TTF, OTF, WOFF: variations of fonts, and glyphs in color.
+- PS, EPS: fonts that aren't in the file are replaced by similar ones, and some kinds of color gradients.
 
 ## How it's organized
 

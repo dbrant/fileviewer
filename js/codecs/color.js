@@ -61,6 +61,33 @@ function labToRgb(l, a, b) {
         | linearToSrgbByte(0.0719453 * x - 0.2289914 * y + 1.4052427 * z);
 }
 
+// Printing inks aren't as pure as the colors of a screen. This mixes the colors that typical inks
+// (U.S. Web Coated) have on paper, by themselves and over each other, and then darkens with black.
+const CMYK_INK_COLORS = [
+    [ 255, 255, 255 ], [ 0, 174, 239 ], [ 236, 0, 140 ], [ 46, 49, 146 ],
+    [ 255, 242, 0 ], [ 0, 166, 81 ], [ 237, 28, 36 ], [ 44, 40, 40 ]
+];
+const CMYK_BLACK_INK = [ 35, 31, 32 ];
+
+// The inks are given as values from 0 to 1. Returns 0xRRGGBB.
+function cmykToRgb(c, m, y, k) {
+    // Dots of ink spread a little on paper.
+    const gain = (t) => {
+        t = Math.max(0, Math.min(1, t));
+        return t + 0.15 * t * (1 - t);
+    };
+    [ c, m, y, k ] = [ c, m, y, k ].map(gain);
+    const result = [ 0, 0, 0 ];
+    for (let corner = 0; corner < 8; corner++) {
+        const weight = (corner & 1 ? c : 1 - c) * (corner & 2 ? m : 1 - m) * (corner & 4 ? y : 1 - y);
+        for (let i = 0; i < 3; i++) {
+            result[i] += weight * CMYK_INK_COLORS[corner][i];
+        }
+    }
+    const [ r, g, b ] = result.map((value, i) => value * (1 - k + k * CMYK_BLACK_INK[i] / 255));
+    return (Math.round(Math.max(0, Math.min(255, r))) << 16) | (Math.round(Math.max(0, Math.min(255, g))) << 8) | Math.round(Math.max(0, Math.min(255, b)));
+}
+
 // Wraps a color conversion with a cache, which helps with images that have few colors. The
 // arguments of the conversion are three integers from 0 to 255.
 function cacheColorConversion(convert) {

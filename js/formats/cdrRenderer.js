@@ -209,10 +209,10 @@ function cdrColorToRgb(color, palette) {
         case 1:
         case 2:
         case 21:
-            return cdrCmykToRgb(c0 / 100, c1 / 100, c2 / 100, c3 / 100);
+            return cmykToRgb(c0 / 100, c1 / 100, c2 / 100, c3 / 100);
         case 3:
         case 17:
-            return cdrCmykToRgb(c0 / 255, c1 / 255, c2 / 255, c3 / 255);
+            return cmykToRgb(c0 / 255, c1 / 255, c2 / 255, c3 / 255);
         case 4:
             return rgb(255 - c0, 255 - c1, 255 - c2);
         case 5:
@@ -248,32 +248,6 @@ function cdrColorToRgb(color, palette) {
         default:
             return 0;
     }
-}
-
-// Printing inks aren't as pure as the colors of a screen. This mixes the colors that typical inks
-// (U.S. Web Coated) have on paper, by themselves and over each other, and then darkens with black.
-const CDR_INK_COLORS = [
-    [ 255, 255, 255 ], [ 0, 174, 239 ], [ 236, 0, 140 ], [ 46, 49, 146 ],
-    [ 255, 242, 0 ], [ 0, 166, 81 ], [ 237, 28, 36 ], [ 44, 40, 40 ]
-];
-const CDR_BLACK_INK = [ 35, 31, 32 ];
-
-function cdrCmykToRgb(c, m, y, k) {
-    // Dots of ink spread a little on paper.
-    const gain = (t) => {
-        t = Math.max(0, Math.min(1, t));
-        return t + 0.15 * t * (1 - t);
-    };
-    [ c, m, y, k ] = [ c, m, y, k ].map(gain);
-    const result = [ 0, 0, 0 ];
-    for (let corner = 0; corner < 8; corner++) {
-        const weight = (corner & 1 ? c : 1 - c) * (corner & 2 ? m : 1 - m) * (corner & 4 ? y : 1 - y);
-        for (let i = 0; i < 3; i++) {
-            result[i] += weight * CDR_INK_COLORS[corner][i];
-        }
-    }
-    const [ r, g, b ] = result.map((value, i) => value * (1 - k + k * CDR_BLACK_INK[i] / 255));
-    return (Math.round(Math.max(0, Math.min(255, r))) << 16) | (Math.round(Math.max(0, Math.min(255, g))) << 8) | Math.round(Math.max(0, Math.min(255, b)));
 }
 
 function cdrLabToRgb(l, a, b) {

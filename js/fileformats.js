@@ -1042,7 +1042,7 @@ var FileFormatList = [
         description: "CorelDRAW drawing.",
         extensions: [ "cdr", "cdt", "cdx", "pat", "cpx", "cmx" ],
         wikiTitle: "CorelDRAW",
-        scripts: [ "codecs/compression.js", "formats/cdrRenderer.js", "formats/fileCdr.js", "formats/fileCmx.js" ],
+        scripts: [ "codecs/compression.js", "codecs/color.js", "formats/cdrRenderer.js", "formats/fileCdr.js", "formats/fileCmx.js" ],
         detect: function(reader) {
             if (reader.matches(0, "CDRCOMP1") || reader.matches(0, "CDRCOMP2")) {
                 return reader.length() > 16;
@@ -1819,6 +1819,28 @@ var FileFormatList = [
                 && /^[ -~]{4}$/.test(reader.getAsciiStringAt(12, 4));
         },
         parse: function(reader) { return parseTtf(reader); }
+    }),
+
+    new FileFormat({
+        name: "PS",
+        description: "PostScript document.",
+        extensions: [ "ps", "prn" ],
+        wikiTitle: "PostScript",
+        archiveTitle: "PostScript",
+        scripts: METADATA_SCRIPTS.concat("codecs/glyphs.js", "codecs/postscript.js", "codecs/postscriptGraphics.js", "formats/innerFile.js", "formats/filePs.js"),
+        detect: function(reader) {
+            // Encapsulated files for DOS, and fonts for Windows
+            if (reader.matches(0, [ 0xC5, 0xD0, 0xD3, 0xC6 ])) {
+                return reader.uintLeAt(4) >= 28 && reader.uintLeAt(4) < reader.length();
+            }
+            if (reader.matches(0, [ 0x80, 1 ])) {
+                return reader.matches(6, "%!");
+            }
+            // There can be commands for a printer in front of it.
+            const start = reader.matches(0, "%!") ? 0 : reader.matches(0, [ 4 ]) || reader.matches(0, "\x1B%-12345X") ? reader.indexOf("%!PS", 0, 1024) : -1;
+            return start >= 0 && !/^%!(ENC|MOS|VMF)/.test(reader.getAsciiStringAt(start, 6));
+        },
+        parse: function(reader) { return parsePs(reader); }
     }),
 
     new FileFormat({
