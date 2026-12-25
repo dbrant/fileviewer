@@ -16,6 +16,7 @@
          colors      Uint8Array with red, green, blue and alpha for each vertex.
          texturePositions   Float32Array with two coordinates for each vertex, from 0 to 1, starting at the top left.
          texture     Blob of an image.
+         alphaMode   What the alpha channel of the texture means: "blend" (default), "mask" (pixels are visible or not), or "opaque".
          color       List of red, green, blue and optionally alpha from 0 to 1, for the whole part.
          mode        "triangles" (default), "lines" or "points".
      up      The axis that points up: "y" (default) or "z".
@@ -54,6 +55,7 @@ uniform vec4 baseColor;
 uniform bool isLit;
 uniform bool hasNormals;
 uniform bool hasTexture;
+uniform int alphaMode;
 uniform sampler2D image;
 out vec4 result;
 void main() {
@@ -61,7 +63,10 @@ void main() {
     if (hasTexture) {
         color *= texture(image, uv);
     }
-    if (color.a < 0.02) {
+    if (alphaMode == 2) {
+        color.a = 1.0;
+    }
+    if (color.a < (alphaMode == 1 ? 0.5 : 0.02)) {
         discard;
     }
     if (isLit) {
@@ -105,7 +110,7 @@ const ModelRenderer = {
         this.canvas = canvas;
         this.gl = gl;
         this.program = program;
-        this.uniforms = Object.fromEntries([ "view", "projection", "pointSize", "baseColor", "isLit", "hasNormals", "hasTexture", "image" ].map((name) => [ name, gl.getUniformLocation(program, name) ]));
+        this.uniforms = Object.fromEntries([ "view", "projection", "pointSize", "baseColor", "isLit", "hasNormals", "hasTexture", "alphaMode", "image" ].map((name) => [ name, gl.getUniformLocation(program, name) ]));
         // Changes when everything needs to be sent to the graphics processor again.
         this.generation = (this.generation || 0) + 1;
         return gl;
@@ -146,7 +151,7 @@ const ModelRenderer = {
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
         }
         const color = part.color ? part.color.concat(1).slice(0, 4) : colors || texture ? [ 1, 1, 1, 1 ] : MODEL_COLOR;
-        return { vertexArray, buffers, texture, color, mode: { lines: gl.LINES, points: gl.POINTS, triangles: gl.TRIANGLES }[mode || "triangles"], hasIndices: !!indices, hasNormals: !!normals, count: indices ? indices.length : positions.length / 3, isTransparent: color[3] < 1 };
+        return { vertexArray, buffers, texture, color, mode: { lines: gl.LINES, points: gl.POINTS, triangles: gl.TRIANGLES }[mode || "triangles"], hasIndices: !!indices, hasNormals: !!normals, count: indices ? indices.length : positions.length / 3, isTransparent: color[3] < 1, alphaMode: { mask: 1, opaque: 2 }[part.alphaMode] || 0 };
     },
 
     deletePart({ vertexArray, buffers, texture }) {
@@ -188,6 +193,7 @@ const ModelRenderer = {
                 gl.uniform1i(uniforms.isLit, part.mode === gl.TRIANGLES || part.hasNormals ? 1 : 0);
                 gl.uniform1i(uniforms.hasNormals, part.hasNormals ? 1 : 0);
                 gl.uniform1i(uniforms.hasTexture, part.texture ? 1 : 0);
+                gl.uniform1i(uniforms.alphaMode, part.alphaMode);
                 gl.bindTexture(gl.TEXTURE_2D, part.texture);
                 gl.bindVertexArray(part.vertexArray);
                 if (part.hasIndices) {

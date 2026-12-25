@@ -239,6 +239,16 @@ function multiplyMatrices(a, b) {
 
 const IDENTITY_MATRIX = [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ];
 
+// Returns the matrix of a scale, then a rotation (as a quaternion x, y, z, w), and then a move.
+function makeModelMatrix([ tx, ty, tz ] = [ 0, 0, 0 ], [ x, y, z, w ] = [ 0, 0, 0, 1 ], [ sx, sy, sz ] = [ 1, 1, 1 ]) {
+    return [
+        (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+        2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+        2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+        tx, ty, tz, 1
+    ];
+}
+
 // Adds the size of a model to the structure.
 function addModelSize(node, parts) {
     const low = [ Infinity, Infinity, Infinity ], high = [ -Infinity, -Infinity, -Infinity ];

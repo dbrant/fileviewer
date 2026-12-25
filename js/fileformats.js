@@ -422,6 +422,23 @@ var FileFormatList = [
         parse: function(reader) { return parseObj(reader); }
     }),
 
+    new FileFormat({
+        name: "glTF",
+        description: "3D model for the web.",
+        extensions: [ "glb", "gltf" ],
+        wikiTitle: "glTF",
+        archiveTitle: "GlTF",
+        scripts: [ "codecs/color.js", "formats/tiff.js", "codecs/models.js", "formats/fileGltf.js" ],
+        detect: function(reader) {
+            if (reader.matches(0, "glTF")) {
+                return reader.uintLeAt(4) > 0 && reader.uintLeAt(4) < 10;
+            }
+            const text = reader.matches(0, "{") ? reader.getStringAt(0, 65536, "latin1") : "";
+            return /"asset"\s*:\s*\{[^}]*"version"/.test(text) && /"(accessors|meshes|nodes|scenes|buffers)"\s*:/.test(text);
+        },
+        parse: function(reader) { return parseGltf(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

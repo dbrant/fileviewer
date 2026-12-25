@@ -71,6 +71,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - PS, EPS: fonts that aren't in the file are replaced by similar ones, and some kinds of color gradients.
 - SWF: programs inside movies, sounds, videos, and filters.
 - OBJ: colors and textures aren't shown, because they are in other files.
+- glTF, GLB: animations, reflections, and models with Draco or meshopt compression.
 
 ## How it's organized
 
