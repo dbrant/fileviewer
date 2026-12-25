@@ -242,6 +242,20 @@ var FileFormatList = [
         parse: function(reader) { return parseSav(reader); }
     }),
 
+    new FileFormat({
+        name: "MDB",
+        description: "Microsoft Access database.",
+        extensions: [ "mdb", "accdb" ],
+        wikiTitle: "Microsoft Access",
+        archiveTitle: "MDB",
+        scripts: [ "formats/fileMdb.js" ],
+        detect: function(reader) {
+            const isMdb = reader.length() >= 6144 && (reader.matches(4, "Standard Jet DB\0") || reader.matches(4, "Standard ACE DB\0"));
+            return isMdb && (reader.byteAt(20) < 2 || { name: "ACCDB" });
+        },
+        parse: function(reader) { return parseMdb(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
