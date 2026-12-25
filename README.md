@@ -65,6 +65,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - SQLite and other databases: the first 1000 rows of each table are shown.
 - EXR: images that are compressed with DWAA or DWAB.
 - PXF (embroidery): the stitches. The picture of the design is shown instead.
+- INDD (InDesign): only the metadata and the previews of the pages that are in it are shown, because the format isn't public.
 
 ## How it's organized
 

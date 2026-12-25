@@ -1707,6 +1707,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "INDD",
+        description: "Adobe InDesign document.",
+        extensions: [ "indd", "indt", "indb", "indl" ],
+        wikiTitle: "Adobe InDesign",
+        archiveTitle: "InDesign INDD",
+        scripts: METADATA_SCRIPTS.concat("formats/fileIndd.js"),
+        detect: function(reader) {
+            return reader.matches(0, [ 0x06, 0x06, 0xED, 0xF5, 0xD8, 0x1D, 0x46, 0xE5, 0xBD, 0x31, 0xEF, 0xE7, 0xFE, 0x74, 0xB7, 0x1D ]);
+        },
+        parse: function(reader) { return parseIndd(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
