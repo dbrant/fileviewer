@@ -1495,6 +1495,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "Write",
+        description: "Microsoft Write document.",
+        extensions: [ "wri" ],
+        wikiTitle: "Microsoft Write",
+        archiveTitle: "WRI",
+        scripts: [ "formats/innerFile.js", ...METADATA_SCRIPTS, "formats/fileWri.js" ],
+        detect: function(reader) {
+            return reader.length() >= 256 && (reader.matches(0, [ 0x31, 0xBE ]) || reader.matches(0, [ 0x32, 0xBE ])) && reader.matches(4, [ 0x00, 0xAB ]);
+        },
+        parse: function(reader) { return parseWri(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
