@@ -18,7 +18,13 @@
          texture     Blob of an image.
          alphaMode   What the alpha channel of the texture means: "blend" (default), "mask" (pixels are visible or not), or "opaque".
          color       List of red, green, blue and optionally alpha from 0 to 1, for the whole part.
-         mode        "triangles" (default), "lines" or "points".
+         mode        "triangles" (default), "lines", "points", or "volume".
+       Volumes (clouds, smoke, and fire) are made by makeVolumePart(). Their positions are only the corners, and they also have these:
+         cells       Uint8Array with the square root of the density, the light, and the heat of each cell.
+         size        Number of cells along each axis.
+         matrix      Turns coordinates from 0 to 1 into those of the scene.
+         extinction  How much light a cell with the highest density absorbs, on a logarithmic scale.
+         hasHeat     Whether there is a fire.
      up      The axis that points up: "y" (default) or "z".
      note    Optional text to show in the status bar.
  */
@@ -81,7 +87,63 @@ void main() {
     result = vec4(color.rgb * color.a, color.a);
 }`;
 
-const MODEL_FIELD_OF_VIEW = 30 * Math.PI / 180, MODEL_COLOR = [ 0.72, 0.75, 0.8, 1 ];
+// Covers everything with one triangle.
+const VOLUME_VERTEX_SHADER = `#version 300 es
+out vec2 place;
+void main() {
+    place = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+    gl_Position = vec4(place, 0.0, 1.0);
+}`;
+
+// Follows the line of sight through the volume. The background is part of the picture, because fire can't be seen in front
+// of a bright one.
+const VOLUME_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+in vec2 place;
+uniform mat4 toVolume;
+uniform vec3 size;
+uniform float extinction;
+uniform bool hasHeat;
+uniform sampler3D cells;
+out vec4 result;
+const int MAX_STEPS = 700;
+void main() {
+    vec3 background = mix(vec3(0.045, 0.06, 0.085), vec3(0.012, 0.016, 0.025), place.y * 0.5 + 0.5);
+    background = hasHeat ? background * 0.4 : background;
+    vec4 near = toVolume * vec4(place, -1.0, 1.0), far = toVolume * vec4(place, 1.0, 1.0);
+    vec3 start = near.xyz / near.w, line = far.xyz / far.w - start;
+    vec3 a = -start / line, b = (1.0 - start) / line, first = min(a, b), last = max(a, b);
+    float from = max(0.0, max(first.x, max(first.y, first.z))), to = min(1.0, min(last.x, min(last.y, last.z)));
+    vec3 light = vec3(0.0);
+    float visible = 1.0;
+    if (from < to) {
+        // Measured in cells
+        float distance = length(line * size) * (to - from), count = min(ceil(distance), float(MAX_STEPS)), stepSize = distance / count;
+        vec3 position = start + line * from, move = line * (to - from) / count;
+        // Starting at different depths hides the steps.
+        position += move * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        vec3 sun = hasHeat ? vec3(0.28, 0.27, 0.26) : vec3(1.5, 1.42, 1.3), ambient = hasHeat ? vec3(0.02, 0.024, 0.03) : vec3(0.1, 0.13, 0.18);
+        for (int i = 0; i < int(count); i++) {
+            vec3 cell = textureLod(cells, position, 0.0).rgb;
+            float amount = 1.0 - exp(-cell.r * cell.r * extinction * stepSize);
+            light += visible * amount * (sun * cell.g + ambient);
+            if (hasHeat) {
+                light += visible * cell.b * cell.b * stepSize * extinction * vec3(3.4, 1.3 * cell.b, 0.35 * cell.b * cell.b);
+            }
+            visible *= 1.0 - amount;
+            if (visible < 0.004) {
+                break;
+            }
+            position += move;
+        }
+    }
+    light += visible * background;
+    // Bright parts turn white instead of being cut off.
+    result = vec4(pow(1.0 - exp(-1.4 * light), vec3(1.0 / 2.2)), 1.0);
+}`;
+
+const MODEL_FIELD_OF_VIEW = 30 * Math.PI / 180, MODEL_COLOR = [ 0.72, 0.75, 0.8, 1 ], MODEL_MOVE_TIME = 200;
 
 // Draws for all viewers, because browsers allow only a few contexts for WebGL at the same time.
 const ModelRenderer = {
@@ -95,28 +157,64 @@ const ModelRenderer = {
         if (!gl) {
             throw new Error("Showing 3D models needs WebGL, which this browser doesn't offer.");
         }
-        const program = gl.createProgram();
-        [ [ gl.VERTEX_SHADER, MODEL_VERTEX_SHADER ], [ gl.FRAGMENT_SHADER, MODEL_FRAGMENT_SHADER ] ].forEach(([ type, source ]) => {
-            const shader = gl.createShader(type);
-            gl.shaderSource(shader, source);
-            gl.compileShader(shader);
-            gl.attachShader(program, shader);
-        });
-        [ "position", "normal", "color", "texturePosition" ].forEach((name, i) => gl.bindAttribLocation(program, i, name));
-        gl.linkProgram(program);
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-            throw new Error("Could not prepare WebGL. " + (gl.getProgramInfoLog(program) || ""));
-        }
         this.canvas = canvas;
         this.gl = gl;
-        this.program = program;
-        this.uniforms = Object.fromEntries([ "view", "projection", "pointSize", "baseColor", "isLit", "hasNormals", "hasTexture", "alphaMode", "image" ].map((name) => [ name, gl.getUniformLocation(program, name) ]));
+        Object.assign(this, this.createProgram(MODEL_VERTEX_SHADER, MODEL_FRAGMENT_SHADER, [ "position", "normal", "color", "texturePosition" ], [ "view", "projection", "pointSize", "baseColor", "isLit", "hasNormals", "hasTexture", "alphaMode", "image" ]));
+        this.volume = null;
         // Changes when everything needs to be sent to the graphics processor again.
         this.generation = (this.generation || 0) + 1;
         return gl;
     },
 
+    createProgram(vertexShader, fragmentShader, attributes, uniforms) {
+        const { gl } = this, program = gl.createProgram();
+        [ [ gl.VERTEX_SHADER, vertexShader ], [ gl.FRAGMENT_SHADER, fragmentShader ] ].forEach(([ type, source ]) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            gl.attachShader(program, shader);
+        });
+        attributes.forEach((name, i) => gl.bindAttribLocation(program, i, name));
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            throw new Error("Could not prepare WebGL. " + (gl.getProgramInfoLog(program) || ""));
+        }
+        return { program, uniforms: Object.fromEntries(uniforms.map((name) => [ name, gl.getUniformLocation(program, name) ])) };
+    },
+
+    createVolume({ cells, size, matrix, extinction, hasHeat }) {
+        const { gl } = this, texture = gl.createTexture();
+        if (Math.max(...size) > gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)) {
+            throw new Error("This volume is too large for the graphics processor.");
+        }
+        this.volume = this.volume || this.createProgram(VOLUME_VERTEX_SHADER, VOLUME_FRAGMENT_SHADER, [], [ "toVolume", "size", "extinction", "hasHeat", "cells" ]);
+        gl.bindTexture(gl.TEXTURE_3D, texture);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, ...size, 0, gl.RGB, gl.UNSIGNED_BYTE, cells);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        [ gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER ].forEach((name) => gl.texParameteri(gl.TEXTURE_3D, name, gl.LINEAR));
+        [ gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R ].forEach((name) => gl.texParameteri(gl.TEXTURE_3D, name, gl.CLAMP_TO_EDGE));
+        return { isVolume: true, vertexArray: gl.createVertexArray(), buffers: [], texture, size, matrix: new DOMMatrix(matrix), extinction, hasHeat };
+    },
+
+    drawVolume({ vertexArray, texture, size, matrix, extinction, hasHeat }, view, projection) {
+        const { gl, volume: { program, uniforms } } = this;
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(uniforms.toVolume, false, DOMMatrix.fromFloat32Array(projection).multiply(DOMMatrix.fromFloat32Array(view)).multiply(matrix).inverse().toFloat32Array());
+        gl.uniform3fv(uniforms.size, size);
+        gl.uniform1f(uniforms.extinction, extinction);
+        gl.uniform1i(uniforms.hasHeat, hasHeat ? 1 : 0);
+        gl.uniform1i(uniforms.cells, 0);
+        gl.disable(gl.DEPTH_TEST);
+        gl.bindTexture(gl.TEXTURE_3D, texture);
+        gl.bindVertexArray(vertexArray);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+
     createPart(part, bitmap) {
+        if (part.mode === "volume") {
+            return this.createVolume(part);
+        }
         const { gl } = this, { positions, indices, normals, colors, texturePositions, mode } = part, vertexArray = gl.createVertexArray(), buffers = [];
         gl.bindVertexArray(vertexArray);
         const addAttribute = (index, data, size, type, isNormalized) => {
@@ -186,7 +284,7 @@ const ModelRenderer = {
         for (const isTransparent of [ false, true ]) {
             gl.depthMask(!isTransparent);
             for (const part of parts) {
-                if (part.isTransparent !== isTransparent) {
+                if (part.isVolume || part.isTransparent !== isTransparent) {
                     continue;
                 }
                 gl.uniform4fv(uniforms.baseColor, part.color);
@@ -203,6 +301,7 @@ const ModelRenderer = {
                 }
             }
         }
+        parts.filter(({ isVolume }) => isVolume).forEach((part) => this.drawVolume(part, view, projection));
         gl.bindVertexArray(null);
     }
 };
@@ -230,6 +329,7 @@ class ModelViewer {
         this.content = content;
         const parts = content.parts.filter(({ positions }) => positions.length > 0);
         this.measure(parts);
+        this.hasVolume = parts.some(({ mode }) => mode === "volume");
         this.sources = await Promise.all(parts.map(async (part) => {
             let bitmap = null;
             if (part.texture && part.texturePositions) {
@@ -250,8 +350,8 @@ class ModelViewer {
 
     // Finds the size of the model, and counts its parts.
     measure(parts) {
-        const low = [ Infinity, Infinity, Infinity ], high = [ -Infinity, -Infinity, -Infinity ], counts = { vertices: 0, triangles: 0, lines: 0, points: 0 };
-        parts.forEach(({ positions, indices, mode }) => {
+        const low = [ Infinity, Infinity, Infinity ], high = [ -Infinity, -Infinity, -Infinity ], counts = { vertices: 0, triangles: 0, lines: 0, points: 0, cells: 0 };
+        parts.forEach(({ positions, indices, mode, cells }) => {
             for (let i = 0; i < positions.length; i++) {
                 const value = positions[i], axis = i % 3;
                 if (value < low[axis] && value > -Infinity) {
@@ -260,6 +360,10 @@ class ModelViewer {
                 if (value > high[axis] && value < Infinity) {
                     high[axis] = value;
                 }
+            }
+            if (mode === "volume") {
+                counts.cells += cells.length / 3;
+                return;
             }
             const count = indices ? indices.length : positions.length / 3;
             counts.vertices += positions.length / 3;
@@ -304,7 +408,7 @@ class ModelViewer {
             } else {
                 this.rotate(dx * 0.01, dy * 0.01);
             }
-            this.requestDraw();
+            this.requestDraw(true);
         });
         const stop = () => {
             last = null;
@@ -322,7 +426,7 @@ class ModelViewer {
             if (step && !event.ctrlKey && !event.altKey && !event.metaKey) {
                 event.preventDefault();
                 this.rotate(...step);
-                this.requestDraw();
+                this.requestDraw(true);
             }
         });
     }
@@ -332,7 +436,16 @@ class ModelViewer {
         this.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, this.pitch + pitch));
     }
 
-    requestDraw() {
+    // While a volume is moving, it's drawn with less detail, because it takes much more work than a surface.
+    requestDraw(isMoving) {
+        if (isMoving && this.hasVolume) {
+            this.isMoving = true;
+            clearTimeout(this.moveTimer);
+            this.moveTimer = setTimeout(() => {
+                this.isMoving = false;
+                this.requestDraw();
+            }, MODEL_MOVE_TIME);
+        }
         if (!this.drawRequest) {
             this.drawRequest = requestAnimationFrame(() => {
                 this.drawRequest = 0;
@@ -368,19 +481,21 @@ class ModelViewer {
         if (this.isDestroyed || width === 0 || height === 0) {
             return;
         }
-        this.render(width, height, pixelRatio);
+        // Volumes are soft, so more than one pixel per unit wouldn't be visible.
+        const scale = this.hasVolume ? (this.isMoving ? 0.5 : 1) / Math.max(1, pixelRatio) : 1;
+        this.render(Math.ceil(width * scale), Math.ceil(height * scale), pixelRatio);
         if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
         }
         const context = canvas.getContext("2d");
         context.clearRect(0, 0, width, height);
-        context.drawImage(ModelRenderer.canvas, 0, 0);
+        context.drawImage(ModelRenderer.canvas, 0, 0, width, height);
     }
 
     zoomBy(factor) {
         this.zoom = Math.max(0.1, Math.min(200, this.zoom * factor));
-        this.requestDraw();
+        this.requestDraw(true);
         this.onStatusChange();
     }
 
@@ -419,15 +534,16 @@ class ModelViewer {
     }
 
     getStatus() {
-        const { vertices, triangles, lines, points } = this.counts, format = (count, name) => Math.round(count).toLocaleString() + " " + name;
+        const { vertices, triangles, lines, points, cells } = this.counts, format = (count, name) => Math.round(count).toLocaleString() + " " + name;
         return [
-            this.content.note, points > 0 && triangles === 0 ? format(points, "points") : format(vertices, "vertices"), triangles > 0 ? format(triangles, "triangles") : lines > 0 ? format(lines, "lines") : "", Math.round(this.zoom * 100) + "%"
+            this.content.note, cells > 0 ? format(cells, "cells") : points > 0 && triangles === 0 ? format(points, "points") : format(vertices, "vertices"), triangles > 0 ? format(triangles, "triangles") : lines > 0 ? format(lines, "lines") : "", Math.round(this.zoom * 100) + "%"
         ].filter(Boolean);
     }
 
     destroy() {
         this.isDestroyed = true;
         cancelAnimationFrame(this.drawRequest);
+        clearTimeout(this.moveTimer);
         if (this.resizeObserver) {
             this.resizeObserver.disconnect();
         }

@@ -76,7 +76,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - DirectX models (X), LightWave models (LWO): textures, which are in other files, and animations.
 - Blender: modifiers, curves, and most kinds of materials.
 - Maya scenes: only polygon meshes that are stored in the file, and surfaces of the text form. Materials aren't shown.
-- OpenVDB: values of the voxels. Only the surface around the active voxels is shown.
+- OpenVDB: clouds, smoke, and fire are shown with simple lighting, and reduced to at most 32 million cells. For points, velocities, and other kinds of values, only the surface around the active voxels is shown.
 - Clip Studio Paint: pixels of the layers. The file's own picture of the whole drawing is shown.
 - SketchUp: models of versions other than 5 to 8, and models with texts or dimensions. Only their pictures are shown.
 - ZBrush: the 3D model. Only its thumbnail is shown.

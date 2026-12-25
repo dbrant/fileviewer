@@ -349,7 +349,7 @@ var FileFormatList = [
         description: "Roblox place or model.",
         extensions: [ "rbxl", "rbxm" ],
         wikiTitle: "Roblox Studio",
-        scripts: [ "formats/tiff.js", "codecs/zstd.js", "formats/fileRbx.js" ],
+        scripts: [ "codecs/compression.js", "formats/tiff.js", "codecs/zstd.js", "formats/fileRbx.js" ],
         detect: function(reader) {
             return reader.matches(0, "<roblox!\x89\xFF\r\n\x1A\n");
         },
@@ -491,7 +491,7 @@ var FileFormatList = [
         description: "OpenVDB volume.",
         extensions: [ "vdb" ],
         wikiTitle: "OpenVDB",
-        scripts: METADATA_SCRIPTS.concat("codecs/models.js", "formats/fileVdb.js"),
+        scripts: METADATA_SCRIPTS.concat("codecs/halfFloat.js", "codecs/models.js", "codecs/volumes.js", "formats/fileVdb.js"),
         detect: function(reader) { return reader.matches(0, " BDV\0\0\0\0"); },
         parse: function(reader) { return parseVdb(reader); }
     }),
@@ -994,7 +994,7 @@ var FileFormatList = [
         extensions: [ "exr" ],
         wikiTitle: "OpenEXR",
         archiveTitle: "OpenEXR",
-        scripts: [ "codecs/compression.js", "formats/tiff.js", "formats/metadata.js", "formats/fileExr.js" ],
+        scripts: [ "codecs/compression.js", "codecs/halfFloat.js", "formats/tiff.js", "formats/metadata.js", "formats/fileExr.js" ],
         detect: function(reader) {
             return reader.length() >= 16 && reader.matches(0, [ 0x76, 0x2F, 0x31, 0x01 ]);
         },

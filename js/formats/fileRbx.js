@@ -176,37 +176,3 @@ function rbxReadChunk(type, reader, { objects, classes, header }) {
         });
     }
 }
-
-// A block of LZ4 consists of sequences with some new bytes and a reference to earlier ones.
-function unpackLz4(input, size) {
-    const output = new Uint8Array(size);
-    let position = 0, end = 0;
-    const readLength = (length) => {
-        if (length === 15) {
-            let more;
-            do {
-                more = input[position++];
-                length += more;
-            } while (more === 255);
-        }
-        return length;
-    };
-    while (position < input.length && end < size) {
-        const token = input[position++], literals = readLength(token >> 4);
-        output.set(input.subarray(position, position + Math.min(literals, size - end)), end);
-        position += literals;
-        end += literals;
-        if (position + 2 > input.length || end >= size) {
-            break;
-        }
-        const distance = input[position] | input[position + 1] << 8;
-        position += 2;
-        if (distance === 0 || distance > end) {
-            throw new Error("The compressed data is damaged.");
-        }
-        for (let length = readLength(token & 15) + 4; length > 0 && end < size; length--, end++) {
-            output[end] = output[end - distance];
-        }
-    }
-    return output;
-}

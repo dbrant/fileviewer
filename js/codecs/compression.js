@@ -391,6 +391,79 @@ function unpackLh5(input, size, dictionaryBits) {
     return { data: output, complete };
 }
 
+// A block of LZ4 consists of sequences with some new bytes and a reference to earlier ones.
+function unpackLz4(input, size) {
+    const output = new Uint8Array(size);
+    let position = 0, end = 0;
+    const readLength = (length) => {
+        if (length === 15) {
+            let more;
+            do {
+                more = input[position++];
+                length += more;
+            } while (more === 255);
+        }
+        return length;
+    };
+    while (position < input.length && end < size) {
+        const token = input[position++], literals = readLength(token >> 4);
+        output.set(input.subarray(position, position + Math.min(literals, size - end)), end);
+        position += literals;
+        end += literals;
+        if (position + 2 > input.length || end >= size) {
+            break;
+        }
+        const distance = input[position] | input[position + 1] << 8;
+        position += 2;
+        if (distance === 0 || distance > end) {
+            throw new Error("The compressed data is damaged.");
+        }
+        for (let length = readLength(token & 15) + 4; length > 0 && end < size; length--, end++) {
+            output[end] = output[end - distance];
+        }
+    }
+    return output;
+}
+
+/*
+ Decompresses a chunk of Blosc, which consists of blocks. The bytes of numbers are sorted by their place in the number,
+ and each place can be compressed separately. Only LZ4 is supported.
+ https://github.com/Blosc/c-blosc/blob/main/README_CHUNK_FORMAT.rst
+ */
+function unpackBlosc(input, size) {
+    const view = new DataView(input.buffer, input.byteOffset, input.length), flags = input[2], typeSize = input[3], blockSize = view.getUint32(8, true), output = new Uint8Array(size);
+    if (view.getUint32(4, true) !== size) {
+        throw new Error("The compressed data is damaged.");
+    }
+    if (flags & 2) {
+        output.set(input.subarray(16, 16 + size));
+        return output;
+    }
+    if (flags >> 5 !== 1 || flags & 4 || blockSize === 0 || typeSize === 0) {
+        throw new Error("This type of Blosc compression isn't supported.");
+    }
+    for (let start = 0, index = 0; start < size; start += blockSize, index++) {
+        const length = Math.min(blockSize, size - start), isSplit = !(flags & 16) && typeSize <= 16 && blockSize / typeSize >= 128 && length === blockSize, count = isSplit ? typeSize : 1, partSize = Math.floor(length / count);
+        const block = flags & 1 && typeSize > 1 ? new Uint8Array(length) : output.subarray(start, start + length);
+        let position = view.getUint32(16 + index * 4, true);
+        for (let i = 0; i < count; i++) {
+            const packedSize = view.getUint32(position, true), packed = input.subarray(position + 4, position + 4 + packedSize);
+            position += 4 + packedSize;
+            block.set(packedSize === partSize ? packed : unpackLz4(packed, partSize), i * partSize);
+        }
+        if (flags & 1 && typeSize > 1) {
+            const numbers = Math.floor(length / typeSize), sorted = numbers * typeSize;
+            for (let place = 0, from = 0; place < typeSize; place++) {
+                for (let to = start + place; from < (place + 1) * numbers; to += typeSize) {
+                    output[to] = block[from++];
+                }
+            }
+            output.set(block.subarray(sorted), start + sorted);
+        }
+    }
+    return output;
+}
+
 const crc32 = (function() {
     let table = null;
     return function(bytes) {

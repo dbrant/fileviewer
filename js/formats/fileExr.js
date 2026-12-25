@@ -223,20 +223,6 @@ function exrGetLayers(channels) {
     return layers;
 }
 
-// Returns the numbers of 16-bit floats with the given bits.
-let exrHalfTable = null;
-
-function exrGetHalfTable() {
-    if (!exrHalfTable) {
-        exrHalfTable = new Float32Array(65536);
-        for (let i = 0; i < 65536; i++) {
-            const exponent = i >> 10 & 31, mantissa = i & 1023, value = exponent === 0 ? mantissa * 2 ** -24 : exponent === 31 ? mantissa ? NaN : Infinity : (1 + mantissa / 1024) * 2 ** (exponent - 15);
-            exrHalfTable[i] = i & 0x8000 ? -value : value;
-        }
-    }
-    return exrHalfTable;
-}
-
 // Decodes all channels of a part into arrays of numbers.
 class ExrDecoder {
 
@@ -263,7 +249,7 @@ class ExrDecoder {
             const width = Math.ceil(this.width / stepX), height = Math.ceil(this.height / stepY);
             return { width, height, stepX, stepY, data: new Float32Array(width * height) };
         });
-        this.half = exrGetHalfTable();
+        this.half = getHalfFloatTable();
         for (let i = 0; i < part.chunkCount; i++) {
             try {
                 const start = reader.ulongLeAt(part.offsets + i * 8) + (part.hasNumbers ? 4 : 0);
