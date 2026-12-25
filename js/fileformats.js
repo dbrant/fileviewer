@@ -439,6 +439,19 @@ var FileFormatList = [
         parse: function(reader) { return parseGltf(reader); }
     }),
 
+    new FileFormat({
+        name: "FBX",
+        description: "3D model for exchange between programs.",
+        extensions: [ "fbx" ],
+        wikiTitle: "FBX",
+        archiveTitle: "FBX",
+        scripts: METADATA_SCRIPTS.concat("codecs/models.js", "formats/innerFile.js", "formats/fileFbx.js"),
+        detect: function(reader) {
+            return reader.matches(0, "Kaydara FBX Binary  ") || (reader.matches(0, ";") && /^; FBX \d+\.\d+\.\d+ project file/.test(reader.getStringAt(0, 100, "latin1"))) || /^(;[^\r\n]*\s+)+FBXHeaderExtension:/.test(reader.matches(0, ";") ? reader.getStringAt(0, 1000, "latin1") : "");
+        },
+        parse: function(reader) { return parseFbx(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

@@ -72,6 +72,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - SWF: programs inside movies, sounds, videos, and filters.
 - OBJ: colors and textures aren't shown, because they are in other files.
 - glTF, GLB: animations, reflections, and models with Draco or meshopt compression.
+- FBX: animations, and textures that are in other files. Models with skeletons are shown in their original pose.
 
 ## How it's organized
 
