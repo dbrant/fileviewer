@@ -301,7 +301,7 @@ var FileFormatList = [
         extensions: [ "pst", "ost" ],
         wikiTitle: "Personal Storage Table",
         archiveTitle: "PST",
-        scripts: [ "formats/filePst.js" ],
+        scripts: [ "formats/html.js", "formats/filePst.js" ],
         detect: function(reader) {
             return reader.length() >= 564 && reader.matches(0, "!BDN") && (reader.matches(8, "SM") || reader.matches(8, "SO"));
         },
@@ -1387,6 +1387,21 @@ var FileFormatList = [
             return reader.matches(0, "#!AMR");
         },
         parse: function(reader) { return parseAmr(reader); }
+    }),
+
+    new FileFormat({
+        name: "MHTML",
+        description: "Saved web page, or mail message.",
+        extensions: [ "mht", "mhtml" ],
+        wikiTitle: "MHTML",
+        archiveTitle: "MIME",
+        scripts: [ "formats/innerFile.js", ...METADATA_SCRIPTS, "formats/html.js", "formats/fileMime.js" ],
+        detect: function(reader) {
+            // The file starts with headers, one of which gives the type of the contents or the version of MIME.
+            const start = reader.getAsciiStringAt(0, Math.min(reader.length(), 65536)), head = start.split(/\r?\n\r?\n/)[0];
+            return /^([A-Za-z][A-Za-z0-9-]*:[^\r\n]*(\r?\n[ \t][^\r\n]*)*(\r?\n|$)){2,}/.test(head) && /^(MIME-Version:[ \t]*1\.0|Received:[ \t]*(from|by)[ \t]|Message-ID:[ \t]*<)/im.test(head) && /^(From|Content-Type|Date|Received):/im.test(head);
+        },
+        parse: function(reader) { return parseMime(reader); }
     }),
 
     new FileFormat({

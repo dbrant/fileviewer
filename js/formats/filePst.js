@@ -289,7 +289,7 @@ class PstFile {
             }
         });
         const sender = properties.getText(PST_SENDER), address = properties.getText(PST_SENDER_ADDRESS), time = properties.getValue(PST_SUBMIT_TIME) || properties.getValue(PST_DELIVERY_TIME);
-        const text = properties.getText(PST_BODY) || pstRemoveTags(properties.getText(PST_BODY_HTML));
+        const text = properties.getText(PST_BODY) || htmlToText(properties.getText(PST_BODY_HTML));
         return [
             time || null, sender + (address.includes("@") && address !== sender ? (sender ? " <" + address + ">" : address) : "") || null, properties.getText(PST_DISPLAY_TO) || null,
             // Subjects can start with a mark and the length of the prefix, such as "RE: ".
@@ -298,11 +298,6 @@ class PstFile {
             attachments.join("\n") || null, properties.getValue(PST_SIZE), properties.getText(PST_CLASS) || null
         ];
     }
-}
-
-function pstRemoveTags(html) {
-    const entities = { nbsp: " ", lt: "<", gt: ">", quot: "\"", amp: "&" };
-    return html.replace(/<(style|script|head)\b[^]*?<\/\1>/gi, "").replace(/\s+/g, " ").replace(/<(br|\/p|\/div|\/tr)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&(\w+);/g, (match, name) => entities[name] || match).replace(/&#(\d{1,6});/g, (match, code) => String.fromCharCode(code));
 }
 
 // The properties of a node: a heap that contains a tree of numbers and values
