@@ -339,6 +339,18 @@ var FileFormatList = [
         parse: function(reader) { return parsePalm(reader); }
     }),
 
+    new FileFormat({
+        name: "RBXL",
+        description: "Roblox place or model.",
+        extensions: [ "rbxl", "rbxm" ],
+        wikiTitle: "Roblox Studio",
+        scripts: [ "formats/tiff.js", "formats/fileRbx.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "<roblox!\x89\xFF\r\n\x1A\n");
+        },
+        parse: function(reader) { return parseRbx(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
