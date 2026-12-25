@@ -78,6 +78,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - Maya scenes: only polygon meshes that are stored in the file, and surfaces of the text form. Materials aren't shown.
 - OpenVDB: values of the voxels. Only the surface around the active voxels is shown.
 - Clip Studio Paint: pixels of the layers. The file's own picture of the whole drawing is shown.
+- SketchUp: models of versions other than 5 to 8, and models with texts or dimensions. Only their pictures are shown.
 
 ## How it's organized
 

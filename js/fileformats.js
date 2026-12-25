@@ -506,6 +506,17 @@ var FileFormatList = [
         parse: function(reader) { return parseClip(reader); }
     }),
 
+    new FileFormat({
+        name: "SKP",
+        description: "SketchUp 3D model.",
+        extensions: [ "skp" ],
+        wikiTitle: "SketchUp",
+        archiveTitle: "SKP",
+        scripts: METADATA_SCRIPTS.concat("formats/innerFile.js", "codecs/models.js", "formats/fileSkp.js"),
+        detect: function(reader) { return reader.matches(0, "\xFF\xFE\xFF\x0ES\0k\0e\0t\0c\0h\0U\0p\0 \0M\0o\0d\0e\0l\0"); },
+        parse: function(reader) { return parseSkp(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

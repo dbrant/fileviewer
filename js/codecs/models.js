@@ -168,6 +168,84 @@ function addPolygon(indices, corners, count = corners.length) {
 }
 
 /*
+ Makes triangles from a flat polygon of any shape. It has a list of loops, each with points as [ x, y ]. The first one is
+ the outline, and the others are holes. Returns the corners of the triangles, as numbers of points in the order of all loops.
+ */
+function triangulatePolygon(loops) {
+    const points = [].concat(...loops), result = [];
+    const cross = (a, b, c) => (points[b][0] - points[a][0]) * (points[c][1] - points[a][1]) - (points[b][1] - points[a][1]) * (points[c][0] - points[a][0]);
+    const isSame = (a, b) => points[a][0] === points[b][0] && points[a][1] === points[b][1];
+    const isInside = (a, b, c, p) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+    let start = 0;
+    const lists = loops.map((loop, n) => {
+        const list = loop.map((_, i) => start + i), area = loop.reduce((sum, [ x, y ], i) => {
+            const [ nextX, nextY ] = loop[(i + 1) % loop.length];
+            return sum + x * nextY - nextX * y;
+        }, 0);
+        start += loop.length;
+        // The outline has to be counterclockwise, and the holes clockwise.
+        return (area > 0) === (n === 0) ? list : list.reverse();
+    });
+    const outline = lists[0], getRight = (list) => list.reduce((best, p) => points[p][0] > points[best][0] ? p : best, list[0]);
+    // Connects each hole to the outline, beginning at the right.
+    const holes = lists.slice(1).filter((list) => list.length > 2).map((list) => ({ list, right: getRight(list) })).sort((a, b) => points[b.right][0] - points[a.right][0]);
+    for (const { list, right } of holes) {
+        const [ x, y ] = points[right];
+        let nearest = Infinity, position = -1;
+        outline.forEach((a, i) => {
+            const b = outline[(i + 1) % outline.length], [ ax, ay ] = points[a], [ bx, by ] = points[b];
+            if (ay <= y && by >= y && ay !== by) {
+                const crossing = ax + (y - ay) / (by - ay) * (bx - ax);
+                if (crossing >= x && crossing < nearest) {
+                    nearest = crossing;
+                    position = ax > bx ? i : (i + 1) % outline.length;
+                }
+            }
+        });
+        if (position < 0) {
+            continue;
+        }
+        // If other corners are in the way, use the one with the smallest angle.
+        const end = points[outline[position]], limit = [ nearest, y ], getSide = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), isBelow = end[1] < y;
+        let slope = Infinity, best = position;
+        outline.forEach((p, i) => {
+            const point = points[p], triangle = isBelow ? [ points[right], end, limit ] : [ points[right], limit, end ];
+            const last = outline[(i + outline.length - 1) % outline.length], next = outline[(i + 1) % outline.length], isLeft = cross(last, p, right) >= 0, isNextLeft = cross(p, next, right) >= 0;
+            // Points can occur twice, at the connections to other holes. Only one of them is on the right side.
+            const isOpen = cross(last, p, next) >= 0 ? isLeft && isNextLeft : isLeft || isNextLeft;
+            if (isOpen && point[0] >= x && triangle.every((corner, k) => getSide(corner, triangle[(k + 1) % 3], point) >= 0)) {
+                const value = point[0] === x ? Infinity : Math.abs(point[1] - y) / (point[0] - x);
+                if (value < slope || (value === slope && point[0] < points[outline[best]][0])) {
+                    slope = value;
+                    best = i;
+                }
+            }
+        });
+        const first = list.indexOf(right);
+        outline.splice(best + 1, 0, ...list.slice(first), ...list.slice(0, first + 1), outline[best]);
+    }
+    // Cuts off corners that have no other point inside.
+    let i = 0, failures = 0;
+    while (outline.length > 2) {
+        const count = outline.length, a = outline[(i + count - 1) % count], b = outline[i % count], c = outline[(i + 1) % count], area = cross(a, b, c);
+        const isEar = area > 0 && !outline.some((p) => p !== a && p !== b && p !== c && !isSame(p, a) && !isSame(p, b) && !isSame(p, c) && isInside(a, b, c, p));
+        if (isEar || area === 0 || failures > count) {
+            if (area > 0) {
+                result.push(a, b, c);
+            }
+            outline.splice(i % count, 1);
+            failures = 0;
+            // Goes on with the next corner but one, which makes fewer thin triangles.
+            i = i % count + (isEar ? 1 : 0);
+        } else {
+            i = (i + 1) % count;
+            failures++;
+        }
+    }
+    return result;
+}
+
+/*
  Returns new positions and normals that are smooth within a limited angle, for a model whose vertices are shared by faces.
  Returns { positions, normals, sources }, where sources has the original number of each vertex.
  */
