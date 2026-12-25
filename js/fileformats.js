@@ -1482,6 +1482,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "RTF",
+        description: "Rich Text Format document.",
+        extensions: [ "rtf" ],
+        wikiTitle: "Rich Text Format",
+        archiveTitle: "RTF",
+        scripts: [ "formats/innerFile.js", ...METADATA_SCRIPTS, "formats/fileRtf.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "{\\rtf") || reader.matches(0, "{\\urtf");
+        },
+        parse: function(reader) { return parseRtf(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],

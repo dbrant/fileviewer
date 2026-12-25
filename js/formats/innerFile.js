@@ -42,3 +42,28 @@ function addInnerFile(results, reader, bytes, name) {
         reader.setEmbeddedPreview(inner.embeddedPreview);
     }
 }
+
+// Adds a picture of any supported type that's inside a document. Returns it as a Blob, or null if it can't be shown.
+function addInnerPicture(node, name, reader, bytes) {
+    const inner = new DataReader(bytes), format = detectFileFormat(inner, "");
+    inner.innerDepth = (reader.innerDepth || 0) + 1;
+    if (format === UnknownFileFormat || format.name === "Text" || inner.innerDepth > INNER_FILE_MAX_DEPTH) {
+        node.add(name, bytes.length + " bytes, in an unknown format");
+        return null;
+    }
+    loadFormatScripts(FileFormatList.find((item) => item === format || item === Object.getPrototypeOf(format)).name);
+    const structure = format.parse ? format.parse(inner) : null, content = inner.content || (inner.fallbackContent && inner.fallbackContent());
+    let blob = null;
+    if (content && content.type === "image" && content.blob) {
+        blob = content.blob;
+    } else if (content && content.type === "bitmap" && content.imageData) {
+        blob = encodeBmp(content.imageData);
+    } else if (format.native === "image" && !inner.isUnusualJpeg) {
+        blob = inner.blobAt(0, inner.length(), format.mimeType);
+    }
+    const child = node.add(name, blob ? new ResultImage(blob) : format.name + ", " + bytes.length + " bytes");
+    if (structure) {
+        child.addResult(structure);
+    }
+    return blob;
+}
