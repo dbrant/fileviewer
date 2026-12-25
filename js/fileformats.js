@@ -527,6 +527,17 @@ var FileFormatList = [
         parse: function(reader) { return parseZtl(reader); }
     }),
 
+    new FileFormat({
+        name: "DWG",
+        description: "AutoCAD drawing.",
+        extensions: [ "dwg" ],
+        wikiTitle: ".dwg",
+        archiveTitle: "DWG",
+        scripts: METADATA_SCRIPTS.concat("formats/innerFile.js", "formats/fileDwg.js"),
+        detect: function(reader) { return /^(AC1(00[1-9]|01[0-58]|02[147]|032)|(MC0\.0|AC1\.2|AC1\.40|AC1\.50|AC2\.10))\0*$/.test(reader.getStringAt(0, 6, "latin1")) && reader.length() > 100 && reader.byteAt(6) === 0; },
+        parse: function(reader) { return parseDwg(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({

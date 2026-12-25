@@ -80,6 +80,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - Clip Studio Paint: pixels of the layers. The file's own picture of the whole drawing is shown.
 - SketchUp: models of versions other than 5 to 8, and models with texts or dimensions. Only their pictures are shown.
 - ZBrush: the 3D model. Only its thumbnail is shown.
+- DWG: rendering. Only the preview of a drawing is shown, together with its properties and the types of its objects (R13 to 2000).
 
 ## How it's organized
 
