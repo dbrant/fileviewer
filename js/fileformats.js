@@ -351,6 +351,18 @@ var FileFormatList = [
         parse: function(reader) { return parseRbx(reader); }
     }),
 
+    new FileFormat({
+        name: "RGT",
+        description: "Registration memory of a Yamaha keyboard.",
+        extensions: [ "rgt" ],
+        wikiTitle: "Yamaha Corporation",
+        scripts: [ "formats/tiff.js", "formats/fileRgt.js" ],
+        detect: function(reader) {
+            return reader.matches(0, "SpfF") && reader.matches(8, "RGST");
+        },
+        parse: function(reader) { return parseRgt(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
