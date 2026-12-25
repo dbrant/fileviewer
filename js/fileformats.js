@@ -1430,6 +1430,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "GPX",
+        description: "Recorded route of a GPS device.",
+        extensions: [ "gpx" ],
+        wikiTitle: "GPS Exchange Format",
+        archiveTitle: "GPX",
+        scripts: [ "formats/tiff.js", "formats/xml.js", "formats/trackMap.js", "formats/fileGpx.js" ],
+        detect: function(reader) {
+            return /^(\xEF\xBB\xBF)?\s*(<\?xml[^>]*>\s*)?(<!--((?!-->)[^])*-->\s*)*<(\w+:)?(gpx|TrainingCenterDatabase)[\s>]/.test(reader.getAsciiStringAt(0, Math.min(reader.length(), 4096)));
+        },
+        parse: function(reader) { return parseGpx(reader); }
+    }),
+
+    new FileFormat({
         name: "SVG",
         description: "Scalable Vector Graphics.",
         extensions: [ "svg" ],
