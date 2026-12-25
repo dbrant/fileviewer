@@ -73,6 +73,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - OBJ: colors and textures aren't shown, because they are in other files.
 - glTF, GLB: animations, reflections, and models with Draco or meshopt compression.
 - FBX: animations, and textures that are in other files. Models with skeletons are shown in their original pose.
+- DirectX models (X), LightWave models (LWO): textures, which are in other files, and animations.
 
 ## How it's organized
 

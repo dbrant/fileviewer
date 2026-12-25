@@ -452,6 +452,17 @@ var FileFormatList = [
         parse: function(reader) { return parseFbx(reader); }
     }),
 
+    new FileFormat({
+        name: "X",
+        description: "DirectX 3D model.",
+        extensions: [ "x" ],
+        wikiTitle: "DirectX",
+        archiveTitle: "X (DirectX)",
+        scripts: METADATA_SCRIPTS.concat("codecs/models.js", "formats/fileX.js"),
+        detect: function(reader) { return /^xof \d{4}(txt |bin |tzip|bzip)00(32|64)/.test(reader.getStringAt(0, 16, "latin1")); },
+        parse: function(reader) { return parseX(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
