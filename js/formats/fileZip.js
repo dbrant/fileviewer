@@ -40,7 +40,7 @@ const ZIP_FILE_TYPES = [
     { type: "Serif PagePlus document", extension: "PPP", files: [ "Root.xml", "summary.xml", "preview.jpg" ] },
     { type: "Google Earth location data", extension: "KMZ", files: [ /^[^/]+\.kml$/ ] },
     { type: "Sketch document", extension: "SKETCH", files: [ "document.json", "meta.json" ] },
-    { type: "3D Manufacturing Format model", extension: "3MF", files: [ "3D/3dmodel.model" ] },
+    { type: "3D Manufacturing Format model", extension: "3MF", files: [ "3D/3dmodel.model" ], show: zipShow3mf },
     { type: "Java web application", extension: "WAR", files: [ "WEB-INF/web.xml" ] },
     { type: "Java archive", extension: "JAR", files: [ "META-INF/MANIFEST.MF" ] },
     { type: "OpenDocument text", extension: "ODT", mimeType: "opendocument.text" },
@@ -54,7 +54,7 @@ const ZIP_FILE_TYPES = [
 ];
 
 // Where some formats keep a picture of the document
-const ZIP_PREVIEW_NAMES = /^(docProps\/thumbnail\.(jpe?g|png)|Thumbnails\/thumbnail\.png|preview\.(png|jpe?g)|previews\/(preview|page1|thumbnail)\.(png|bmp|jpe?g)|QuickLook\/Thumbnail\.(png|jpe?g)|mergedimage\.png|Metadata\/thumbnail\.png|metadata\/thumbnails\/page1\.(bmp|png))$/i;
+const ZIP_PREVIEW_NAMES = /^(docProps\/thumbnail\.(jpe?g|png)|Thumbnails\/thumbnail\.png|preview\.(png|jpe?g)|previews\/(preview|page1|thumbnail)\.(png|bmp|jpe?g)|QuickLook\/Thumbnail\.(png|jpe?g)|mergedimage\.png|Metadata\/(thumbnail|plate_1)\.png|metadata\/thumbnails\/page1\.(bmp|png))$/i;
 
 const ZIP_MAX_PREVIEW_SIZE = 1 << 26;
 const ZIP_MAX_DRAWING_SIZE = 1 << 28;
@@ -121,6 +121,11 @@ function zipShowCdr(zip, results) {
     }
     loadFormatScripts("CDR");
     cdrReadZipped(reader, results.add("Drawing"), data);
+}
+
+function zipShow3mf(zip, results) {
+    loadFormatScripts("3MF");
+    show3mf(zip, results);
 }
 
 function zipDescribeFile(parent, file) {

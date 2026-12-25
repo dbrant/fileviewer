@@ -103,12 +103,12 @@ var FileFormat = function(properties) {
 const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/makerNoteTags.js", "formats/tiff.js", "formats/xml.js", "formats/metadata.js",
     "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js", "formats/fileBmp.js" ];
 
-// Formats are tested in this order.
 // Binary files can start with the same word as text.
 function isStlText(reader) {
     return /^\s*solid\b/i.test(reader.getStringAt(0, 100, "latin1")) && /\bfacet\s+normal\b/i.test(reader.getStringAt(0, 2000, "latin1"));
 }
 
+// Formats are tested in this order.
 var FileFormatList = [
 
     new FileFormat({
@@ -1541,6 +1541,20 @@ var FileFormatList = [
             return reader.length() > 3 && reader.matches(0, "ID3") && reader.byteAt(3) > 1 && reader.byteAt(3) < 5;
         },
         parse: function(reader) { return parseMp3(reader); }
+    }),
+
+    new FileFormat({
+        name: "3MF",
+        description: "3D model for printing (3D Manufacturing Format).",
+        extensions: [ "3mf" ],
+        wikiTitle: "3D Manufacturing Format",
+        archiveTitle: "3MF",
+        scripts: METADATA_SCRIPTS.concat("formats/fileZip.js", "codecs/models.js", "codecs/xmlTags.js", "formats/file3mf.js"),
+        detect: function(reader) {
+            // The directory of the archive is at the end.
+            return reader.matches(0, "PK\x03\x04") && reader.indexOf("3D/3dmodel.model", Math.max(0, reader.length() - 65536)) >= 0;
+        },
+        parse: function(reader) { return parseZip(reader); }
     }),
 
     new FileFormat({
