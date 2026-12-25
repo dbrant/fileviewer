@@ -320,6 +320,25 @@ var FileFormatList = [
         parse: function(reader) { return parseFit(reader); }
     }),
 
+    new FileFormat({
+        name: "PDB",
+        description: "Palm OS database.",
+        extensions: [ "pdb", "prc", "mobi", "azw" ],
+        wikiTitle: "Mobipocket",
+        archiveTitle: "PDB (Palm)",
+        scripts: [ ...METADATA_SCRIPTS, "formats/html.js", "formats/filePalm.js" ],
+        detect: function(reader) {
+            // There's no signature, except for the types of common e-books. The records start right after their list.
+            const count = reader.length() >= 86 ? reader.ushortBeAt(76) : 0;
+            if (count === 0 || !/^(BOOKMOBI|TEXtREAd|PNRdPPrs|TEXtTlDc|ToGoToGo|DataPlkr|BVokBDIC)$/.test(reader.getAsciiStringAt(60, 8))) {
+                return false;
+            }
+            const start = reader.uintBeAt(78) - 78 - count * 8;
+            return start >= 0 && start < 65536;
+        },
+        parse: function(reader) { return parsePalm(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
