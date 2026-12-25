@@ -812,6 +812,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "CAM",
+        description: "Photo of an early digital camera of Casio.",
+        extensions: [ "cam" ],
+        archiveTitle: "Casio CAM",
+        scripts: METADATA_SCRIPTS.concat("formats/fileCasio.js"),
+        detect: function(reader) {
+            // The number of parts, and the position of the first one's fields
+            return reader.matches(0, [ 0x07, 0x20, 0x4D, 0x4D, 0x00 ]) && reader.byteAt(5) > 0 && reader.byteAt(5) < 32;
+        },
+        parse: function(reader) { return parseCasio(reader); }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],
