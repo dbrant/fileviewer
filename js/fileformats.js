@@ -104,6 +104,11 @@ const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/j
     "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js", "formats/fileBmp.js" ];
 
 // Formats are tested in this order.
+// Binary files can start with the same word as text.
+function isStlText(reader) {
+    return /^\s*solid\b/i.test(reader.getStringAt(0, 100, "latin1")) && /\bfacet\s+normal\b/i.test(reader.getStringAt(0, 2000, "latin1"));
+}
+
 var FileFormatList = [
 
     new FileFormat({
@@ -374,6 +379,21 @@ var FileFormatList = [
             return reader.matches(0, "CMMM") && reader.uintLeAt(4) < 0x100;
         },
         parse: function(reader) { return parseThumbcache(reader); }
+    }),
+
+    new FileFormat({
+        name: "STL",
+        description: "3D model for printing or CAD.",
+        extensions: [ "stl" ],
+        wikiTitle: "STL (file format)",
+        archiveTitle: "STL",
+        scripts: [ "formats/tiff.js", "codecs/models.js", "formats/fileStl.js" ],
+        detect: function(reader) {
+            // Binary files have no signature, but their size depends on the number of triangles.
+            const count = reader.length() > 84 ? reader.uintLeAt(80) : 0;
+            return isStlText(reader) || (count > 0 && count < 0x5000000 && reader.length() === 84 + count * 50);
+        },
+        parse: function(reader) { return parseStl(reader); }
     }),
 
     // Starts with the name of a file, which could look like the signature of any other format. So this
