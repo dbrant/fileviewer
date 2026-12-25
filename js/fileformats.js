@@ -891,6 +891,25 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "SWF",
+        description: "Flash movie.",
+        extensions: [ "swf" ],
+        wikiTitle: "SWF",
+        archiveTitle: "SWF",
+        scripts: METADATA_SCRIPTS.concat("codecs/lzma.js", "formats/swfShapes.js", "formats/swfPlayer.js", "formats/fileSwf.js"),
+        detect: function(reader) {
+            const version = reader.byteAt(3);
+            if (!(version >= 1 && version <= 60) || reader.uintLeAt(4) < 16) {
+                return false;
+            }
+            // The number of bits of the frame size, or the headers of the compressed data
+            return (reader.matches(0, "FWS") && (reader.byteAt(8) & 7) + (reader.byteAt(8) >> 3) > 0 && reader.uintLeAt(4) < 0x20000000) || (reader.matches(0, "CWS") && (reader.byteAt(8) & 15) === 8 && reader.ushortBeAt(8) % 31 === 0)
+                || (reader.matches(0, "ZWS") && version >= 13);
+        },
+        parse: function(reader) { return parseSwf(reader); }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],

@@ -69,6 +69,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - DjVu: layers that are compressed as a fax, JPEG, or JPEG 2000, which are rare.
 - TTF, OTF, WOFF: variations of fonts, and glyphs in color.
 - PS, EPS: fonts that aren't in the file are replaced by similar ones, and some kinds of color gradients.
+- SWF: programs inside movies, sounds, videos, and filters.
 
 ## How it's organized
 
