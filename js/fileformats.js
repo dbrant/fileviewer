@@ -848,6 +848,23 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "ICC",
+        description: "Color profile.",
+        extensions: [ "icc", "icm" ],
+        wikiTitle: "ICC profile",
+        archiveTitle: "ICC profile",
+        scripts: METADATA_SCRIPTS,
+        detect: function(reader) {
+            return reader.matches(36, "acsp") && reader.uintBeAt(0) >= 132 && reader.uintBeAt(128) < 1000;
+        },
+        parse: function(reader) {
+            const results = new ResultNode("ICC structure");
+            addIccProfile(results, reader.bytesAt(0));
+            return results.nodes[0];
+        }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],
