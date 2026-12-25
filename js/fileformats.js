@@ -1418,6 +1418,18 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "QIF",
+        description: "Quicken data.",
+        extensions: [ "qif" ],
+        wikiTitle: "Quicken Interchange Format",
+        scripts: [ "formats/tiff.js", "formats/fileQif.js" ],
+        detect: function(reader) {
+            return /^!(Type:[A-Z]|Account\s|Option:)/i.test(reader.getAsciiStringAt(0, Math.min(reader.length(), 16)));
+        },
+        parse: function(reader) { return parseQif(reader); }
+    }),
+
+    new FileFormat({
         name: "SVG",
         description: "Scalable Vector Graphics.",
         extensions: [ "svg" ],
