@@ -295,6 +295,19 @@ var FileFormatList = [
         parse: function(reader) { return parseArmory(reader); }
     }),
 
+    new FileFormat({
+        name: "PST",
+        description: "Microsoft Outlook mailbox.",
+        extensions: [ "pst", "ost" ],
+        wikiTitle: "Personal Storage Table",
+        archiveTitle: "PST",
+        scripts: [ "formats/filePst.js" ],
+        detect: function(reader) {
+            return reader.length() >= 564 && reader.matches(0, "!BDN") && (reader.matches(8, "SM") || reader.matches(8, "SO"));
+        },
+        parse: function(reader) { return parsePst(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
