@@ -801,6 +801,17 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "PXF",
+        description: "Embroidery design of Pulse Microsystems.",
+        extensions: [ "pxf" ],
+        scripts: METADATA_SCRIPTS.concat("formats/filePxf.js"),
+        detect: function(reader) {
+            return reader.matches(0, "PMLPXF");
+        },
+        parse: function(reader) { return parsePxf(reader); }
+    }),
+
+    new FileFormat({
         name: "CUT",
         description: "Dr. Halo image.",
         extensions: [ "cut" ],

@@ -64,6 +64,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - R3D: frames are only shown for the first cameras (RED One), since later ones encrypt them.
 - SQLite and other databases: the first 1000 rows of each table are shown.
 - EXR: images that are compressed with DWAA or DWAB.
+- PXF (embroidery): the stitches. The picture of the design is shown instead.
 
 ## How it's organized
 
