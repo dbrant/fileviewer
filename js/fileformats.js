@@ -463,6 +463,16 @@ var FileFormatList = [
         parse: function(reader) { return parseX(reader); }
     }),
 
+    new FileFormat({
+        name: "LWO",
+        description: "LightWave 3D model.",
+        extensions: [ "lwo", "lw" ],
+        wikiTitle: "LightWave 3D",
+        scripts: METADATA_SCRIPTS.concat("codecs/models.js", "formats/fileLwo.js"),
+        detect: function(reader) { return reader.matches(0, "FORM") && /^LW(OB|LO|O2|O3)$/.test(reader.getStringAt(8, 4, "latin1")); },
+        parse: function(reader) { return parseLwo(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
