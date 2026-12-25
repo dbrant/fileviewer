@@ -41,6 +41,7 @@ const ZIP_FILE_TYPES = [
     { type: "Google Earth location data", extension: "KMZ", files: [ /^[^/]+\.kml$/ ] },
     { type: "Sketch document", extension: "SKETCH", files: [ "document.json", "meta.json" ] },
     { type: "3D Manufacturing Format model", extension: "3MF", files: [ "3D/3dmodel.model" ], show: zipShow3mf },
+    { type: "3D model (Additive Manufacturing File)", extension: "AMF", files: [ /^[^/]+\.amf$/i ], show: zipShowAmf },
     { type: "Java web application", extension: "WAR", files: [ "WEB-INF/web.xml" ] },
     { type: "Java archive", extension: "JAR", files: [ "META-INF/MANIFEST.MF" ] },
     { type: "OpenDocument text", extension: "ODT", mimeType: "opendocument.text" },
@@ -126,6 +127,14 @@ function zipShowCdr(zip, results) {
 function zipShow3mf(zip, results) {
     loadFormatScripts("3MF");
     show3mf(zip, results);
+}
+
+function zipShowAmf(zip, results) {
+    const file = zip.files.find(({ name }) => /^[^/]+\.amf$/i.test(name)), data = file.size <= ZIP_MAX_DRAWING_SIZE ? zip.extract(file) : null;
+    if (data) {
+        loadFormatScripts("AMF");
+        showAmf(zip.reader, results.add("Model"), data);
+    }
 }
 
 function zipDescribeFile(parent, file) {

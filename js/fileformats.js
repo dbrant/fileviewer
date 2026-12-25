@@ -1737,6 +1737,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "AMF",
+        description: "3D model for printing (Additive Manufacturing File).",
+        extensions: [ "amf" ],
+        wikiTitle: "Additive manufacturing file format",
+        archiveTitle: "AMF",
+        scripts: METADATA_SCRIPTS.concat("codecs/models.js", "codecs/xmlTags.js", "formats/fileAmf.js"),
+        detect: function(reader) {
+            return /^(\xEF\xBB\xBF)?\s*(<\?xml[^>]*>\s*)?(<!--((?!-->)[^])*-->\s*)*<amf[\s>]/i.test(reader.getStringAt(0, 2048, "latin1"));
+        },
+        parse: function(reader) { return parseAmf(reader); }
+    }),
+
+    new FileFormat({
         name: "SVG",
         description: "Scalable Vector Graphics.",
         extensions: [ "svg" ],
