@@ -568,7 +568,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "JPEG",
-        description: "Lossy format widely used for storing photos and images in digital cameras and the web.",
+        description: "Joint Photographic Experts Group.",
         extensions: [ "jpg", "jpeg", "jpe", "jfif", "mpo" ],
         wikiTitle: "JPEG",
         scripts: METADATA_SCRIPTS,
@@ -581,7 +581,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "PNG",
-        description: "Lossless format widely used for storing graphics on the web.",
+        description: "Portable Network Graphics.",
         extensions: [ "png", "apng" ],
         wikiTitle: "Portable Network Graphics",
         scripts: METADATA_SCRIPTS,
@@ -595,7 +595,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "GIF",
-        description: "Lossless format widely used for storing graphics on the web.",
+        description: "Graphics Interchange Format.",
         extensions: [ "gif" ],
         wikiTitle: "GIF",
         scripts: METADATA_SCRIPTS.concat("formats/fileGif.js"),
@@ -609,7 +609,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "TIFF",
-        description: "Flexible format for scanned documents, photography, and publishing.",
+        description: "Tagged Image File Format.",
         extensions: [ "tif", "tiff", "dng", "nef", "nrw", "arw", "sr2", "srf", "pef", "srw", "kdc", "dcr", "mos", "3fr", "erf", "mef", "iiq" ],
         wikiTitle: "Tagged Image File Format",
         scripts: METADATA_SCRIPTS.concat("codecs/ccitt.js", "codecs/jpeg2000.js", "formats/fileTiff.js"),
@@ -825,7 +825,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "MacPaint",
-        description: "Black and white image from an early Macintosh.",
+        description: "Monochrome image from early Macintosh.",
         extensions: [ "mac", "pntg" ],
         wikiTitle: "MacPaint",
         scripts: METADATA_SCRIPTS.concat("formats/fileMacPaint.js"),
@@ -852,7 +852,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "SER",
-        description: "Lucam Recorder video, used for photographing planets.",
+        description: "Lucam Recorder video, used in astronomy.",
         extensions: [ "ser" ],
         scripts: [ "codecs/demosaic.js", "formats/fileSer.js" ],
         detect: function(reader) {
@@ -863,7 +863,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "CINE",
-        description: "Video from a Phantom high-speed camera.",
+        description: "Video from Phantom high-speed cameras.",
         extensions: [ "cine", "cin" ],
         scripts: METADATA_SCRIPTS.concat("codecs/demosaic.js", "formats/fileCine.js"),
         detect: function(reader) {
@@ -912,7 +912,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "MNG",
-        description: "Animation of PNG and JPEG images.",
+        description: "Animated PNG and JPEG images.",
         extensions: [ "mng" ],
         wikiTitle: "Multiple-image Network Graphics",
         scripts: METADATA_SCRIPTS.concat("formats/mngDecoder.js", "formats/fileMng.js"),
@@ -977,7 +977,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "EMF",
-        description: "Enhanced Metafile of Windows.",
+        description: "Windows Enhanced Metafile.",
         extensions: [ "emf" ],
         wikiTitle: "Windows Metafile",
         archiveTitle: "Enhanced Metafile",
@@ -1003,7 +1003,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "PXF",
-        description: "Embroidery design of Pulse Microsystems.",
+        description: "Pulse Microsystems embroidery design.",
         extensions: [ "pxf" ],
         scripts: METADATA_SCRIPTS.concat("formats/filePxf.js"),
         detect: function(reader) {
@@ -1014,7 +1014,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "CAM",
-        description: "Photo of an early digital camera of Casio.",
+        description: "Casio CAM photo.",
         extensions: [ "cam" ],
         archiveTitle: "Casio CAM",
         scripts: METADATA_SCRIPTS.concat("formats/fileCasio.js"),
@@ -1027,7 +1027,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "411",
-        description: "Thumbnail of a Sony Mavica camera.",
+        description: "Sony Mavica thumbnail image.",
         extensions: [ "411" ],
         useExtension: true,
         wikiTitle: "Mavica",
@@ -1153,7 +1153,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "EXE",
-        description: "Program or library for Windows, DOS, or OS/2.",
+        description: "Windows, DOS, or OS/2 executable.",
         extensions: [ "exe", "dll", "ocx", "sys", "scr", "cpl", "drv", "fon", "efi", "mui", "ax", "acm", "vxd", "386", "vbx", "icl" ],
         wikiTitle: "Portable Executable",
         scripts: METADATA_SCRIPTS.concat("formats/fileIco.js", "formats/exeResources.js", "formats/exeNet.js", "formats/exeSignature.js", "formats/fileExe.js"),
@@ -1499,7 +1499,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "DAV",
-        description: "Recording of a Dahua security camera.",
+        description: "Dahua security camera recording.",
         extensions: [ "dav" ],
         wikiTitle: "Dahua Technology",
         scripts: METADATA_SCRIPTS.concat("codecs/mp4Writer.js", "formats/fileMp3.js", "formats/videoStreams.js", "formats/fileMpeg.js", "formats/fileDav.js"),
@@ -1511,7 +1511,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "R3D",
-        description: "Raw video of a RED camera.",
+        description: "RED camera raw video.",
         extensions: [ "r3d" ],
         wikiTitle: "Redcode",
         scripts: [ "codecs/jpeg2000.js", "codecs/demosaic.js", "formats/fileR3d.js" ],
