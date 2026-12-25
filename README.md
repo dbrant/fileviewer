@@ -131,6 +131,7 @@ It can also call these methods of the reader:
     - `{ type: "image", blob }` for an image that the browser can decode, including SVG. A format that is converted to vector graphics can use this.
     - `{ type: "bitmap", pageCount, getPage }` or `{ type: "image", pageCount, getPage }` for several pages or frames, where `getPage(index)` returns the pixels or the blob of a page. The function can take its time, or return a promise. Pages can also have names and durations. See `js/viewers/imageViewer.js` for all of the options.
     - `{ type: "text", text }` for plain text.
+    - `{ type: "table", pageCount, getPage, names }` for the tables of a database, where `getPage(index)` returns `{ columns, rows }`. See `js/viewers/tableViewer.js`.
     - `{ type: "audio", blob }` and `{ type: "video", blob }` for media that the browser can play.
 - `setFallbackContent(callback)` provides a function that returns the content, to call only if the browser can't display the file by itself.
 - `setEmbeddedPreview(blob)` provides an image that was found inside the file, to display if there's nothing better.
