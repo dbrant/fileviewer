@@ -1800,6 +1800,28 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "TTF",
+        description: "TrueType font.",
+        extensions: [ "ttf", "tte" ],
+        wikiTitle: "TrueType",
+        archiveTitle: "TrueType",
+        scripts: [ "codecs/compression.js", "codecs/brotliDictionary.js", "codecs/brotli.js", "codecs/glyphs.js", "formats/fileTtf.js" ],
+        detect: function(reader) {
+            if (reader.matches(0, "wOFF") || reader.matches(0, "wOF2")) {
+                return reader.length() > 48 && reader.ushortBeAt(12) > 0;
+            }
+            if (reader.matches(0, "ttcf")) {
+                return reader.byteAt(4) === 0 && reader.byteAt(5) <= 2 && reader.uintBeAt(8) > 0 && reader.uintBeAt(8) < 10000;
+            }
+            // The number of tables, and a value that is calculated from it
+            const count = reader.ushortBeAt(4), range = reader.ushortBeAt(6);
+            return (reader.matches(0, [ 0, 1, 0, 0 ]) || reader.matches(0, "OTTO") || reader.matches(0, "true")) && count > 0 && count < 100 && reader.length() > 12 + count * 16 && range % 16 === 0 && range <= count * 16
+                && /^[ -~]{4}$/.test(reader.getAsciiStringAt(12, 4));
+        },
+        parse: function(reader) { return parseTtf(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
@@ -1962,7 +1984,12 @@ function getFileExtension(fileName) {
 // properties that are specific to this file, so don't compare it to the ones in the list.
 function detectFileFormat(reader, fileName) {
     for (var i = 0; i < FileFormatList.length; i++) {
-        var result = FileFormatList[i].detect(reader);
+        var result = false;
+        try {
+            result = FileFormatList[i].detect(reader);
+        } catch (e) {
+            // The file ends before something that would have been checked.
+        }
         if (result) {
             return Object.assign(Object.create(FileFormatList[i]), result === true ? {} : result);
         }
