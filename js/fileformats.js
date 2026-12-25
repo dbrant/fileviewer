@@ -283,6 +283,18 @@ var FileFormatList = [
         parse: function(reader) { return parseMdf(reader); }
     }),
 
+    new FileFormat({
+        name: "Armory",
+        description: "Armory Bitcoin wallet.",
+        extensions: [ "wallet" ],
+        wikiTitle: "Cryptocurrency wallet",
+        scripts: [ "formats/tiff.js", "formats/fileArmory.js" ],
+        detect: function(reader) {
+            return reader.length() >= 2048 && reader.matches(0, [ 0xBA, 0x57, 0x41, 0x4C, 0x4C, 0x45, 0x54, 0x00 ]);
+        },
+        parse: function(reader) { return parseArmory(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
