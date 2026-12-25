@@ -353,6 +353,6 @@ class ZipArchive {
         if (file.method === 0) {
             return data;
         }
-        return file.method === 8 ? inflate(data, { raw: true, size: file.size }).data : null;
+        return file.method === 8 ? inflate(data, { raw: true, size: file.size }).data : file.method === 93 ? unzstd(data).data : null;
     }
 }

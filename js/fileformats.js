@@ -349,7 +349,7 @@ var FileFormatList = [
         description: "Roblox place or model.",
         extensions: [ "rbxl", "rbxm" ],
         wikiTitle: "Roblox Studio",
-        scripts: [ "formats/tiff.js", "formats/fileRbx.js" ],
+        scripts: [ "formats/tiff.js", "codecs/zstd.js", "formats/fileRbx.js" ],
         detect: function(reader) {
             return reader.matches(0, "<roblox!\x89\xFF\r\n\x1A\n");
         },
@@ -1570,7 +1570,7 @@ var FileFormatList = [
         extensions: [ "3mf" ],
         wikiTitle: "3D Manufacturing Format",
         archiveTitle: "3MF",
-        scripts: METADATA_SCRIPTS.concat("formats/fileZip.js", "codecs/models.js", "codecs/xmlTags.js", "formats/file3mf.js"),
+        scripts: METADATA_SCRIPTS.concat("codecs/zstd.js", "formats/fileZip.js", "codecs/models.js", "codecs/xmlTags.js", "formats/file3mf.js"),
         detect: function(reader) {
             // The directory of the archive is at the end.
             return reader.matches(0, "PK\x03\x04") && reader.indexOf("3D/3dmodel.model", Math.max(0, reader.length() - 65536)) >= 0;
@@ -1579,11 +1579,22 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "ZST",
+        description: "Zstandard compressed file.",
+        extensions: [ "zst", "zstd" ],
+        wikiTitle: "Zstd",
+        archiveTitle: "Zstandard",
+        scripts: METADATA_SCRIPTS.concat("formats/innerFile.js", "codecs/zstd.js", "formats/fileZst.js"),
+        detect: function(reader) { return reader.matches(0, [ 0x28, 0xB5, 0x2F, 0xFD ]); },
+        parse: function(reader) { return parseZst(reader); }
+    }),
+
+    new FileFormat({
         name: "ZIP",
         description: "ZIP compressed file container.",
         extensions: [ "zip" ],
         wikiTitle: "ZIP (file format)",
-        scripts: METADATA_SCRIPTS.concat("formats/fileZip.js"),
+        scripts: METADATA_SCRIPTS.concat("codecs/zstd.js", "formats/fileZip.js"),
         detect: function(reader) {
             // The other two are for an empty archive, and for one that is split into volumes.
             return reader.matches(0, "PK\x03\x04") || reader.matches(0, "PK\x05\x06") || reader.matches(0, "PK\x07\x08PK\x03\x04");

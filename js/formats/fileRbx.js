@@ -38,11 +38,7 @@ function parseRbx(reader) {
             let bytes = reader.bytesAt(position + 16, stored);
             position += 16 + stored;
             if (packedSize > 0) {
-                if (reader.uintLeAt(position - stored) === RBX_ZSTD_MAGIC) {
-                    reader.addWarning("This file is compressed in a way that isn't supported.");
-                    break;
-                }
-                bytes = unpackLz4(bytes, Math.min(size, RBX_MAX_CHUNK_SIZE));
+                bytes = reader.uintLeAt(position - stored) === RBX_ZSTD_MAGIC ? unzstd(bytes, { maxSize: RBX_MAX_CHUNK_SIZE }).data : unpackLz4(bytes, Math.min(size, RBX_MAX_CHUNK_SIZE));
             }
             try {
                 rbxReadChunk(type, new DataReader(bytes), { objects, classes, header });
