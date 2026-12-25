@@ -736,6 +736,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "FLIF",
+        description: "Free Lossless Image Format.",
+        extensions: [ "flif" ],
+        wikiTitle: "Free Lossless Image Format",
+        scripts: METADATA_SCRIPTS.concat("codecs/flif.js", "formats/fileFlif.js"),
+        detect: function(reader) {
+            // The type tells about interlacing, animation and the number of channels.
+            return reader.length() > 8 && reader.matches(0, "FLIF") && "134ACDQSTacdqst".indexOf(String.fromCharCode(reader.byteAt(4))) >= 0 && reader.byteAt(5) >= 0x30 && reader.byteAt(5) <= 0x32;
+        },
+        parse: function(reader) { return parseFlif(reader); }
+    }),
+
+    new FileFormat({
         name: "MNG",
         description: "Animation of PNG and JPEG images.",
         extensions: [ "mng" ],
