@@ -308,6 +308,18 @@ var FileFormatList = [
         parse: function(reader) { return parsePst(reader); }
     }),
 
+    new FileFormat({
+        name: "FIT",
+        description: "Data of a sports device.",
+        extensions: [ "fit" ],
+        wikiTitle: "FIT (file format)",
+        scripts: [ "formats/trackMap.js", "formats/fileFit.js" ],
+        detect: function(reader) {
+            return reader.length() >= 14 && (reader.byteAt(0) === 12 || reader.byteAt(0) === 14) && reader.matches(8, ".FIT");
+        },
+        parse: function(reader) { return parseFit(reader); }
+    }),
+
     // Starts with the name of a file, which could look like the signature of any other format. So this
     // needs to come first.
     new FileFormat({
