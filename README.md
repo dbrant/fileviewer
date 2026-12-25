@@ -74,6 +74,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - glTF, GLB: animations, reflections, and models with Draco or meshopt compression.
 - FBX: animations, and textures that are in other files. Models with skeletons are shown in their original pose.
 - DirectX models (X), LightWave models (LWO): textures, which are in other files, and animations.
+- Blender: modifiers, curves, and most kinds of materials.
 
 ## How it's organized
 

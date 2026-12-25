@@ -1579,6 +1579,20 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "Blend",
+        description: "Blender 3D scene.",
+        extensions: [ "blend", "blend1" ],
+        wikiTitle: "Blender (software)",
+        archiveTitle: "BLEND",
+        scripts: METADATA_SCRIPTS.concat("formats/innerFile.js", "codecs/zstd.js", "codecs/models.js", "formats/fileBlend.js"),
+        detect: function(reader) {
+            // Newer versions compress files with Zstandard, which leaves the start readable.
+            return /^BLENDER([_-][vV]\d{3}|\d\d-\d\d[vV]\d{4})/.test(reader.getStringAt(0, 17, "latin1")) || (reader.matches(0, [ 0x28, 0xB5, 0x2F, 0xFD ]) && reader.indexOf("BLENDER", 5, 64) > 0);
+        },
+        parse: function(reader) { return parseBlend(reader); }
+    }),
+
+    new FileFormat({
         name: "ZST",
         description: "Zstandard compressed file.",
         extensions: [ "zst", "zstd" ],
