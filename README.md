@@ -66,6 +66,7 @@ Images are decoded by the browser if it supports the format, and by our own code
 - EXR: images that are compressed with DWAA or DWAB.
 - PXF (embroidery): the stitches. The picture of the design is shown instead.
 - INDD (InDesign): only the metadata and the previews of the pages that are in it are shown, because the format isn't public.
+- DjVu: layers that are compressed as a fax, JPEG, or JPEG 2000, which are rare.
 
 ## How it's organized
 

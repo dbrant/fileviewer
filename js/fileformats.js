@@ -1774,6 +1774,19 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "DjVu",
+        description: "Scanned document or photo.",
+        extensions: [ "djvu", "djv", "iw4", "iw44" ],
+        wikiTitle: "DjVu",
+        archiveTitle: "DjVu",
+        scripts: METADATA_SCRIPTS.concat("codecs/djvu.js", "formats/fileDjvu.js"),
+        detect: function(reader) {
+            return reader.matches(0, "AT&TFORM");
+        },
+        parse: function(reader) { return parseDjvu(reader); }
+    }),
+
+    new FileFormat({
         name: "PDF",
         description: "Portable Document Format.",
         extensions: [ "pdf" ],
