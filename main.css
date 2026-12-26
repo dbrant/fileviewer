@@ -620,6 +620,36 @@ ul.notice {
 }
 
 
+/* Disk image viewer */
+
+.disk-image-viewer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 16px;
+    font-size: 15px;
+    text-align: center;
+}
+
+.disk-image-viewer h2 {
+    margin: 0;
+    font-size: 24px;
+}
+
+.disk-image-viewer p {
+    max-width: 46ch;
+    margin: 0;
+    text-wrap: balance;
+}
+
+.disk-image-viewer .disk-image-note {
+    color: var(--color-muted);
+    font-size: 13px;
+}
+
+
 /* Hex viewer */
 
 .hex-viewer {

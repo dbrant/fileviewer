@@ -23,6 +23,7 @@ const ContentViewers = {
     text: TextViewer,
     table: TableViewer,
     model: ModelViewer,
+    diskImage: DiskImageViewer,
     audio: MediaViewer,
     video: MediaViewer
 };
@@ -135,6 +136,9 @@ class FileDocument {
     // for the user to the list of problems.
     async createContentViewer({ content: ownContent, getFallbackContent, embeddedPreview }, problems) {
         const candidates = [];
+        if (this.format.isDiskImage) {
+            candidates.push({ type: "diskImage", file: this.file, description: this.format.description });
+        }
         if (ownContent) {
             candidates.push(ownContent);
         }

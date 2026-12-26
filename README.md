@@ -29,6 +29,8 @@ Then open http://127.0.0.1:8000/ in a browser. The option `--bind` makes the sit
 
 The list of formats is under Help > Supported Formats. For some of them, only the structure is shown and not the content: AMR, AVI, BPG, MPEG-1 and MPEG-2 videos and transport streams (which most browsers can't play), PDF, RAR, 7-Zip, TAR, ELF and Mach-O programs, Windows shortcuts, and most kinds of OLE and ZIP files. If such a file has a preview image inside, that is shown instead. The same is true for the raw images of digital cameras: what you see is the largest picture that the camera itself stored in the file.
 
+Disk images are only recognized, such as those of virtual machines, CDs, floppy disks, and partitions. A button opens them in our sister app, [Disk Image Workbench](https://github.com/dbrant/diskviewer), which shows the files inside. These formats have the property `isDiskImage` in the list, and no parser.
+
 Images are decoded by the browser if it supports the format, and by our own code otherwise. These features aren't supported yet:
 
 - JPEG: arithmetic coding, and hierarchical images.

@@ -80,6 +80,7 @@ function wikiLinkifyString(str) {
  native         "image", "audio", or "video" if browsers might display the file directly.
                 Used if parse doesn't set any content.
  mimeType       Type to give the browser for native display.
+ isDiskImage    True if the user should be sent to Disk Image Workbench, which shows the files inside.
  soundTypes     For video, the MIME type of each sound track, if it's known. If the browser doesn't
                 support any of them, the user is told why there is no sound.
  */
@@ -95,6 +96,7 @@ var FileFormat = function(properties) {
     this.parse = null;
     this.native = null;
     this.mimeType = "";
+    this.isDiskImage = false;
     this.soundTypes = [];
     Object.assign(this, properties);
 };
@@ -102,6 +104,8 @@ var FileFormat = function(properties) {
 // Scripts for formats that can have Exif, XMP, ICC, or Photoshop metadata, or embedded images
 const METADATA_SCRIPTS = [ "codecs/compression.js", "codecs/color.js", "codecs/jpeg.js", "formats/tiffTags.js", "formats/makerNoteTags.js", "formats/tiff.js", "formats/xml.js", "formats/metadata.js",
     "formats/filePsd.js", "formats/fileJpg.js", "formats/filePng.js", "formats/fileBmp.js" ];
+
+const LARGEST_FLOPPY_SIZE = 2880 * 1024;
 
 // Binary files can start with the same word as text.
 function isStlText(reader) {
@@ -177,13 +181,134 @@ var FileFormatList = [
         parse: function(reader) { return parseSit(reader); }
     }),
 
+    // Disk images are left to Disk Image Workbench, so they are only recognized here. It supports some more formats, but these
+    // have no reliable signature.
+    new FileFormat({
+        name: "VHD",
+        description: "Virtual hard disk of Virtual PC and Hyper-V.",
+        extensions: [ "vhd" ],
+        wikiTitle: "VHD (file format)",
+        archiveTitle: "VHD (Virtual Hard Disk)",
+        isDiskImage: true,
+        detect: function(reader) {
+            // The ones with a fixed size have this only at the end.
+            return reader.matches(0, "conectix") || (reader.length() > 1024 && reader.matches(reader.length() - 512, "conectix"));
+        }
+    }),
+
+    new FileFormat({
+        name: "VHDX",
+        description: "Virtual hard disk of Hyper-V.",
+        extensions: [ "vhdx" ],
+        wikiTitle: "VHDX",
+        archiveTitle: "Disk Image Formats",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(0, "vhdxfile"); }
+    }),
+
+    new FileFormat({
+        name: "VMDK",
+        description: "Virtual disk of VMware.",
+        extensions: [ "vmdk" ],
+        wikiTitle: "VMDK",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(0, "KDMV") || reader.matches(0, "COWD"); }
+    }),
+
+    new FileFormat({
+        name: "VDI",
+        description: "Virtual disk of VirtualBox.",
+        extensions: [ "vdi" ],
+        wikiTitle: "VirtualBox",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(64, [ 0x7F, 0x10, 0xDA, 0xBE ]); }
+    }),
+
+    new FileFormat({
+        name: "QCOW2",
+        description: "Virtual disk of QEMU.",
+        extensions: [ "qcow2", "qcow" ],
+        wikiTitle: "Qcow",
+        archiveTitle: "Qcow",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(0, "QFI\xFB"); }
+    }),
+
+    new FileFormat({
+        name: "EWF",
+        description: "Forensic disk image of EnCase or SMART.",
+        extensions: [ "e01", "s01" ],
+        wikiTitle: "EnCase",
+        archiveTitle: "Disk Image Formats",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(0, "EVF\x09\r\n\xFF\0"); }
+    }),
+
+    new FileFormat({
+        name: "Sparse",
+        description: "Partition of an Android device, for fastboot.",
+        extensions: [ "simg", "img" ],
+        wikiTitle: "Fastboot",
+        archiveTitle: "Disk Image Formats",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(0, [ 0x3A, 0xFF, 0x26, 0xED, 1, 0 ]); }
+    }),
+
+    new FileFormat({
+        name: "IMD",
+        description: "Floppy disk image of ImageDisk.",
+        extensions: [ "imd" ],
+        wikiTitle: "Disk image",
+        isDiskImage: true,
+        detect: function(reader) { return /^IMD \d+\.\d+/.test(reader.getStringAt(0, 16, "latin1")); }
+    }),
+
+    new FileFormat({
+        name: "DMK",
+        description: "Floppy disk image of TRS-80 emulators.",
+        extensions: [ "dmk", "dsk" ],
+        wikiTitle: "TRS-80",
+        isDiskImage: true,
+        detect: function(reader) { return looksLikeDmk(reader); }
+    }),
+
+    new FileFormat({
+        name: "ISO",
+        description: "Image of a CD or DVD.",
+        extensions: [ "iso" ],
+        wikiTitle: "ISO 9660",
+        archiveTitle: "ISO image",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(32769, "CD001") || (reader.matches(32769, "BEA01") && reader.matches(34817, "NSR0")); }
+    }),
+
+    new FileFormat({
+        name: "NTFS",
+        description: "Disk image with an NTFS file system.",
+        extensions: [ "img", "dd" ],
+        wikiTitle: "NTFS",
+        archiveTitle: "NTFS",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(3, "NTFS    ") && reader.matches(510, [ 0x55, 0xAA ]); }
+    }),
+
+    new FileFormat({
+        name: "exFAT",
+        description: "Disk image with an exFAT file system.",
+        extensions: [ "img", "dd" ],
+        wikiTitle: "ExFAT",
+        archiveTitle: "ExFAT",
+        isDiskImage: true,
+        detect: function(reader) { return reader.matches(3, "EXFAT   ") && reader.matches(510, [ 0x55, 0xAA ]); }
+    }),
+
     new FileFormat({
         name: "FAT",
         description: "Disk image with a FAT file system.",
         extensions: [ "img", "ima", "flp", "vfd" ],
         wikiTitle: "File Allocation Table",
         archiveTitle: "FAT",
-        scripts: [ "formats/fileFat.js" ],
+        isDiskImage: true,
         detect: function(reader) {
             if (reader.length() < 65536 || !(reader.byteAt(0) === 0xE9 || (reader.byteAt(0) === 0xEB && reader.byteAt(2) === 0x90))) {
                 return false;
@@ -192,8 +317,80 @@ var FileFormatList = [
             const sectorSize = reader.ushortLeAt(11), clusterSize = reader.byteAt(13), tableStart = reader.ushortLeAt(14) * sectorSize, media = reader.byteAt(21);
             return [ 512, 1024, 2048, 4096 ].includes(sectorSize) && clusterSize > 0 && (clusterSize & (clusterSize - 1)) === 0 && [ 1, 2 ].includes(reader.byteAt(16)) && media >= 0xF0
                 && tableStart > 0 && tableStart + 3 < reader.length() && reader.byteAt(tableStart) === media && reader.byteAt(tableStart + 1) === 0xFF;
-        },
-        parse: function(reader) { return parseFat(reader); }
+        }
+    }),
+
+    new FileFormat({
+        name: "GPT",
+        description: "Image of a disk with a GUID Partition Table.",
+        extensions: [ "img", "dd" ],
+        wikiTitle: "GUID Partition Table",
+        archiveTitle: "GUID Partition Table",
+        isDiskImage: true,
+        detect: function(reader) {
+            return [ 512, 4096 ].some((sectorSize) => reader.matches(sectorSize, "EFI PART") && reader.ulongLeAt(sectorSize + 24) === 1);
+        }
+    }),
+
+    new FileFormat({
+        name: "MBR",
+        description: "Image of a disk with partitions.",
+        extensions: [ "img", "dd" ],
+        wikiTitle: "Master boot record",
+        archiveTitle: "Master Boot Record",
+        isDiskImage: true,
+        detect: function(reader) { return looksLikePartitionedDisk(reader); }
+    }),
+
+    new FileFormat({
+        name: "APM",
+        description: "Image of an Apple disk with partitions.",
+        extensions: [ "img", "dmg", "iso" ],
+        wikiTitle: "Apple Partition Map",
+        archiveTitle: "Apple Partition Map",
+        isDiskImage: true,
+        detect: function(reader) {
+            return [ 512, 2048 ].some((blockSize) => reader.matches(blockSize, "PM\0\0") && reader.uintBeAt(blockSize + 4) > 0 && reader.uintBeAt(blockSize + 4) <= 256);
+        }
+    }),
+
+    new FileFormat({
+        name: "HFS",
+        description: "Disk image with a file system of Mac OS.",
+        extensions: [ "img", "dsk", "dmg" ],
+        wikiTitle: "Hierarchical File System (Apple)",
+        archiveTitle: "HFS",
+        isDiskImage: true,
+        detect: function(reader) {
+            // HFS+ has a version after its signature, and HFS has the size of its blocks later.
+            return reader.matches(1024, "H+\0\x04") || reader.matches(1024, "HX\0\x05")
+                || (reader.matches(1024, "BD") && reader.ushortBeAt(1042) > 0 && reader.uintBeAt(1044) > 0 && reader.uintBeAt(1044) % 512 === 0);
+        }
+    }),
+
+    new FileFormat({
+        name: "ext",
+        description: "Disk image with a file system of Linux (ext2, ext3, or ext4).",
+        extensions: [ "img", "dd" ],
+        wikiTitle: "Ext2",
+        archiveTitle: "Ext2",
+        isDiskImage: true,
+        detect: function(reader) {
+            // The numbers of files and blocks, the size of blocks, and how many blocks and files are in each group
+            return reader.matches(1080, [ 0x53, 0xEF ]) && reader.uintLeAt(1048) <= 6 && [ 1024, 1028, 1056, 1064 ].every((offset) => reader.uintLeAt(offset) > 0);
+        }
+    }),
+
+    new FileFormat({
+        name: "UFS",
+        description: "Disk image with a file system of BSD.",
+        extensions: [ "img", "dd" ],
+        wikiTitle: "Unix File System",
+        archiveTitle: "Disk Image Formats",
+        isDiskImage: true,
+        detect: function(reader) {
+            return [ [ 0x10000, 0x19540119 ], [ 0x2000, 0x011954 ] ].some(([ start, magic ]) => reader.length() > start + 1376 && (reader.uintLeAt(start + 1372) === magic || reader.uintBeAt(start + 1372) === magic));
+        }
     }),
 
     new FileFormat({
@@ -1669,6 +1866,18 @@ var FileFormatList = [
     }),
 
     new FileFormat({
+        name: "IMZ",
+        description: "Compressed floppy disk image of WinImage.",
+        extensions: [ "imz" ],
+        wikiTitle: "WinImage",
+        archiveTitle: "Disk Image Formats",
+        scripts: METADATA_SCRIPTS.concat("codecs/zstd.js", "formats/fileZip.js"),
+        isDiskImage: true,
+        detect: function(reader) { return looksLikeImz(reader); },
+        parse: function(reader) { return parseZip(reader); }
+    }),
+
+    new FileFormat({
         name: "ZIP",
         description: "ZIP compressed file container.",
         extensions: [ "zip" ],
@@ -2193,6 +2402,37 @@ function looksLikeOldDicom(reader) {
         const length = reader.uintAt(4, little);
         return length < 128 && (element !== 0 || length === 4) && reader.ushortAt(8 + length, little) === group;
     });
+}
+
+// Checks whether all four partitions make sense, since the signature at the end occurs in every boot sector.
+function looksLikePartitionedDisk(reader) {
+    const partitions = [ 446, 462, 478, 494 ];
+    return reader.matches(510, [ 0x55, 0xAA ]) && partitions.every((offset) => (reader.byteAt(offset) & 0x7F) === 0)
+        && partitions.some((offset) => {
+            const start = reader.uintLeAt(offset + 8);
+            return reader.byteAt(offset + 4) !== 0 && start > 0 && start * 512 < reader.length() && reader.uintLeAt(offset + 12) > 0;
+        });
+}
+
+// The header has to describe exactly the size of the file.
+function looksLikeDmk(reader) {
+    const flags = reader.byteAt(4), trackCount = reader.byteAt(1) * (flags & 0x10 ? 1 : 2), trackSize = reader.ushortLeAt(2);
+    return [ 0, 0xFF ].includes(reader.byteAt(0)) && (flags & ~0xD0) === 0 && trackCount > 0 && trackSize > 128 && trackSize <= 0x4000
+        && reader.length() === 16 + trackCount * trackSize && reader.bytesAt(5, 11).every((value) => value === 0);
+}
+
+// This is a ZIP file with nothing but the image of a floppy disk.
+function looksLikeImz(reader) {
+    if (!reader.matches(0, "PK\x03\x04")) {
+        return false;
+    }
+    // The list of files is at the end, and can be followed by a comment.
+    const end = reader.indexOf("PK\x05\x06", Math.max(0, reader.length() - 1024), reader.length());
+    if (end < 0 || reader.ushortLeAt(end + 10) !== 1) {
+        return false;
+    }
+    const entry = reader.uintLeAt(end + 16);
+    return reader.uintLeAt(entry + 24) <= LARGEST_FLOPPY_SIZE && /\.(ima|img|vfd|flp)$/i.test(reader.getStringAt(entry + 46, reader.ushortLeAt(entry + 28)));
 }
 
 // Android stores an image in each block of 10000 bytes, after a few fields. The first blocks can be empty.
