@@ -185,7 +185,7 @@ var FileFormatList = [
     // have no reliable signature.
     new FileFormat({
         name: "VHD",
-        description: "Virtual hard disk of Virtual PC and Hyper-V.",
+        description: "Virtual PC or Hyper-V disk image.",
         extensions: [ "vhd" ],
         wikiTitle: "VHD (file format)",
         archiveTitle: "VHD (Virtual Hard Disk)",
@@ -198,7 +198,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "VHDX",
-        description: "Virtual hard disk of Hyper-V.",
+        description: "Hyper-V disk image.",
         extensions: [ "vhdx" ],
         wikiTitle: "VHDX",
         archiveTitle: "Disk Image Formats",
@@ -208,7 +208,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "VMDK",
-        description: "Virtual disk of VMware.",
+        description: "VMware disk image.",
         extensions: [ "vmdk" ],
         wikiTitle: "VMDK",
         isDiskImage: true,
@@ -217,7 +217,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "VDI",
-        description: "Virtual disk of VirtualBox.",
+        description: "VirtualBox disk image.",
         extensions: [ "vdi" ],
         wikiTitle: "VirtualBox",
         isDiskImage: true,
@@ -226,7 +226,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "QCOW2",
-        description: "Virtual disk of QEMU.",
+        description: "QEMU disk image.",
         extensions: [ "qcow2", "qcow" ],
         wikiTitle: "Qcow",
         archiveTitle: "Qcow",
@@ -236,7 +236,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "EWF",
-        description: "Forensic disk image of EnCase or SMART.",
+        description: "EnCase or SMART disk image.",
         extensions: [ "e01", "s01" ],
         wikiTitle: "EnCase",
         archiveTitle: "Disk Image Formats",
@@ -246,7 +246,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "Sparse",
-        description: "Partition of an Android device, for fastboot.",
+        description: "Android device partition.",
         extensions: [ "simg", "img" ],
         wikiTitle: "Fastboot",
         archiveTitle: "Disk Image Formats",
@@ -256,7 +256,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "IMD",
-        description: "Floppy disk image of ImageDisk.",
+        description: "ImageDisk floppy disk image.",
         extensions: [ "imd" ],
         wikiTitle: "Disk image",
         isDiskImage: true,
@@ -265,7 +265,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "DMK",
-        description: "Floppy disk image of TRS-80 emulators.",
+        description: "TRS-80 floppy disk image.",
         extensions: [ "dmk", "dsk" ],
         wikiTitle: "TRS-80",
         isDiskImage: true,
@@ -274,7 +274,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "ISO",
-        description: "Image of a CD or DVD.",
+        description: "CD or DVD disk image.",
         extensions: [ "iso" ],
         wikiTitle: "ISO 9660",
         archiveTitle: "ISO image",
@@ -322,7 +322,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "GPT",
-        description: "Image of a disk with a GUID Partition Table.",
+        description: "Disk image with a GUID Partition Table.",
         extensions: [ "img", "dd" ],
         wikiTitle: "GUID Partition Table",
         archiveTitle: "GUID Partition Table",
@@ -334,7 +334,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "MBR",
-        description: "Image of a disk with partitions.",
+        description: "Disk image with an MBR partition table.",
         extensions: [ "img", "dd" ],
         wikiTitle: "Master boot record",
         archiveTitle: "Master Boot Record",
@@ -344,7 +344,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "APM",
-        description: "Image of an Apple disk with partitions.",
+        description: "Apple disk image with partitions.",
         extensions: [ "img", "dmg", "iso" ],
         wikiTitle: "Apple Partition Map",
         archiveTitle: "Apple Partition Map",
@@ -356,7 +356,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "HFS",
-        description: "Disk image with a file system of Mac OS.",
+        description: "Disk image with an HFS file system.",
         extensions: [ "img", "dsk", "dmg" ],
         wikiTitle: "Hierarchical File System (Apple)",
         archiveTitle: "HFS",
@@ -370,7 +370,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "ext",
-        description: "Disk image with a file system of Linux (ext2, ext3, or ext4).",
+        description: "Disk image with an ext4 file system.",
         extensions: [ "img", "dd" ],
         wikiTitle: "Ext2",
         archiveTitle: "Ext2",
@@ -383,7 +383,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "UFS",
-        description: "Disk image with a file system of BSD.",
+        description: "Disk image with a BSD file system.",
         extensions: [ "img", "dd" ],
         wikiTitle: "Unix File System",
         archiveTitle: "Disk Image Formats",
@@ -1867,7 +1867,7 @@ var FileFormatList = [
 
     new FileFormat({
         name: "IMZ",
-        description: "Compressed floppy disk image of WinImage.",
+        description: "WinImage disk image.",
         extensions: [ "imz" ],
         wikiTitle: "WinImage",
         archiveTitle: "Disk Image Formats",
