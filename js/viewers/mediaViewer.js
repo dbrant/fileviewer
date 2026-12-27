@@ -31,7 +31,7 @@ class MediaViewer {
         this.player.preload = "metadata";
         await new Promise((resolve, reject) => {
             this.player.onloadedmetadata = resolve;
-            this.player.onerror = () => reject(new Error("The browser can't play this file."));
+            this.player.onerror = () => reject(new Error("The browser cannot play this file."));
             this.player.src = this.createUrl(content.blob);
         });
         if (content.type === "audio" && content.cover) {
@@ -43,11 +43,11 @@ class MediaViewer {
         }
         // Browsers play whatever part of a video they support, without an error for the rest.
         if (content.type === "video" && this.player.videoWidth === 0) {
-            this.addNote("There is only sound. Either this video has no picture, or this browser doesn't support its format. See the structure for details.");
+            this.addNote("There is only audio. Either this video has no picture, or this browser does not support its format. See the structure for details.");
         }
         const soundTypes = content.soundTypes || [];
         if (soundTypes.length > 0 && soundTypes.every((type) => !this.player.canPlayType(type))) {
-            this.addNote("There is no sound, because this browser doesn't support its format. See the structure for details.");
+            this.addNote("There is no audio, because this browser does not support its format. See the structure for details.");
         }
         this.element.append(this.player);
     }

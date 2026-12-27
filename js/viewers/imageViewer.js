@@ -179,7 +179,7 @@ class ImageViewer {
             image.onload = () => resolve(image);
             image.onerror = () => {
                 URL.revokeObjectURL(image.src);
-                reject(new Error("The browser can't display this image."));
+                reject(new Error("The browser cannot display this image."));
             };
             image.src = URL.createObjectURL(blob);
         });

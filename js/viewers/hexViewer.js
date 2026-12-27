@@ -117,7 +117,7 @@ class HexViewer {
         } catch (e) {
             this.isLoading = false;
             this.columns.forEach((column, i) => {
-                column.textContent = i === 1 ? "The file can't be read. It might have been changed, moved, or deleted." : "";
+                column.textContent = i === 1 ? "The file cannot be read. It might have been changed, moved, or deleted." : "";
             });
         }
     }

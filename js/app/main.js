@@ -71,8 +71,8 @@
             run: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
         },
 
-        nextFile: { label: "Next file", keys: { alt: true, key: "PageDown", name: "Page Down" }, enabled: hasDocument, run: () => workspace.activateNext(1) },
-        previousFile: { label: "Previous file", keys: { alt: true, key: "PageUp", name: "Page Up" }, enabled: hasDocument, run: () => workspace.activateNext(-1) },
+        nextFile: { label: "Next", keys: { alt: true, key: "PageDown", name: "Page Down" }, enabled: hasDocument, run: () => workspace.activateNext(1) },
+        previousFile: { label: "Previous", keys: { alt: true, key: "PageUp", name: "Page Up" }, enabled: hasDocument, run: () => workspace.activateNext(-1) },
 
         shortcuts: { label: "Keyboard shortcuts", run: () => byId("shortcutsDialog").showModal() },
         formats: { label: "Supported formats", run: () => byId("formatsDialog").showModal() },

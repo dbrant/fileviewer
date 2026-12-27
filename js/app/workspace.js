@@ -76,7 +76,7 @@ class Workspace {
                 if (!doc.closed) {
                     console.error(e);
                     this.close(doc);
-                    this.onError("Could not open “" + doc.file.name + "”. It may be a folder, or a file that can't be read.");
+                    this.onError("Could not open “" + doc.file.name + "”. It may be a folder, or a file that cannot be read.");
                 }
             }).finally(() => {
                 this.loadingCount--;
