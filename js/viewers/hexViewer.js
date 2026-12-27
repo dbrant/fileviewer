@@ -10,6 +10,24 @@ const HEX_ROW_HEIGHT = 20; // matches the line height in main.css
 const HEX_MAX_SCROLL_HEIGHT = 8000000; // browsers limit how tall an element can be
 const HEX_PART_SIZE = 1 << 16; // bytes to load at once
 
+// The characters from 0x40 to 0xFE in EBCDIC, code page 37. Everything else is a control character.
+const EBCDIC_CHARACTERS = " \xA0âäàáãåçñ¢.<(+|&éêëèíîïìß!$*);¬-/ÂÄÀÁÃÅÇÑ¦,%_>?øÉÊËÈÍÎÏÌ`:#@'=\"Øabcdefghi«»ðýþ±°jklmnopqrªºæ¸Æ¤µ~stuvwxyz¡¿ÐÝÞ®^£¥·©§¶¼½¾[]¯¨´×{ABCDEFGHI\xADôöòóõ}JKLMNOPQR¹ûüùúÿ\\÷STUVWXYZ²ÔÖÒÓÕ0123456789³ÛÜÙÚ";
+
+// Each one decodes an array of bytes to a string with the same number of characters.
+const HEX_ENCODINGS = [
+    { name: "Windows-1252", decode: (bytes) => new TextDecoder("windows-1252").decode(bytes) },
+    { name: "ASCII", decode: (bytes) => Array.from(bytes, (b) => b < 0x80 ? String.fromCharCode(b) : "\0").join("") },
+    { name: "Macintosh", decode: (bytes) => new TextDecoder("macintosh").decode(bytes) },
+    { name: "DOS (code page 437)", decode: (bytes) => stringDecoders.cp437.decode(bytes) },
+    { name: "EBCDIC (code page 37)", decode: (bytes) => Array.from(bytes, (b) => EBCDIC_CHARACTERS[b - 0x40] || "\0").join("") }
+];
+
+// Returns the character to display for each of the 256 byte values.
+function makeHexCharacters(encoding) {
+    // Control and formatting characters are invisible, and private ones depend on the font.
+    return encoding.decode(Uint8Array.from({ length: 256 }, (_, i) => i)).replace(/[\p{Cc}\p{Cf}\p{Co}]/gu, ".");
+}
+
 /*
  Displays the raw bytes of a file. Only the visible rows are loaded and rendered. The scroll bar
  represents a position in the file proportionally, so that files of any size will work.
@@ -22,6 +40,7 @@ class HexViewer {
         this.part = { start: 0, bytes: new Uint8Array(0) };
         this.rowCount = Math.ceil(file.size / HEX_BYTES_PER_ROW);
         this.topRow = 0;
+        this.characters = makeHexCharacters(HEX_ENCODINGS[0]);
 
         this.element = document.createElement("div");
         this.element.className = "hex-viewer";
@@ -39,6 +58,7 @@ class HexViewer {
         });
         this.spacer.append(this.rows);
         this.element.append(this.spacer);
+        this.addToolbar();
 
         this.element.addEventListener("scroll", () => {
             const range = this.element.scrollHeight - this.element.clientHeight;
@@ -77,6 +97,19 @@ class HexViewer {
 
         this.resizeObserver = new ResizeObserver(() => this.scrollToRow(this.topRow));
         this.resizeObserver.observe(this.element);
+    }
+
+    addToolbar() {
+        const label = document.createElement("label"), select = document.createElement("select");
+        HEX_ENCODINGS.forEach(({ name }, i) => select.add(new Option(name, i)));
+        select.addEventListener("change", () => {
+            this.characters = makeHexCharacters(HEX_ENCODINGS[select.value]);
+            this.render();
+        });
+        label.append("Text encoding ", select);
+        this.toolbar = document.createElement("div");
+        this.toolbar.className = "page-bar";
+        this.toolbar.append(label);
     }
 
     visibleRows() {
@@ -139,7 +172,7 @@ class HexViewer {
             const pairs = rowBytes.map((b) => b.toString(16).toUpperCase().padStart(2, "0"));
             offsets.push(start.toString(16).toUpperCase().padStart(offsetDigits, "0"));
             hex.push(pairs.slice(0, 8).join(" ") + (pairs.length > 8 ? "  " + pairs.slice(8).join(" ") : ""));
-            text.push(rowBytes.map((b) => b >= 0x20 && b < 0x7F ? String.fromCharCode(b) : ".").join(""));
+            text.push(rowBytes.map((b) => this.characters[b]).join(""));
         }
         [ offsets, hex, text ].forEach((lines, i) => {
             this.columns[i].textContent = lines.join("\n");

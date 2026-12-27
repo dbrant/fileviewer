@@ -3,7 +3,7 @@
 A universal file viewer that runs in the browser. It displays files of all kinds, including formats that browsers don't support natively, and shows a complete breakdown of each file's internal structure and metadata.
 
 - Open any number of files at once, each in its own tab. Drag and drop them, paste them, or use the File menu.
-- Each file has a **Content** view, a **Structure** view, and a **Hex** view.
+- Each file has a **Content** view, a **Structure** view, and a **Hex** view. The text in the hex view can be decoded as Windows-1252, ASCII, Macintosh, DOS, or EBCDIC.
 - If a file has several images, such as the pages of a TIFF or the frames of an animation, a bar below the image switches between them, and plays them if they're timed.
 - Files are recognized by their contents, even if their extension is wrong.
 - Images can be exported as PNG or JPEG. Drawings, such as those of AutoCAD (DXF), CorelDRAW, and Windows Metafiles, can also be exported as SVG.
